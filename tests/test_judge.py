@@ -14,7 +14,7 @@ from judge import MODEL, Verdict, judge, judge_many, score_verdict
 GOOD = {
     "own_solution": [{"name": "Ava", "role": "knight"}, {"name": "Ben", "role": "knave"}],
     "main_mistake": "none",
-    "reasoning": "sound",
+    "reasoning": 10,
     "answer_correct": True,
 }
 
@@ -42,8 +42,8 @@ def fake_client(handler):
 
 @pytest.mark.parametrize(
     "reasoning, answer_correct, score",
-    [("sound", True, 1.0), ("partly_sound", True, 0.8), ("unsound", True, 0.3),
-     ("sound", False, 0.4), ("partly_sound", False, 0.2), ("unsound", False, 0.0)],
+    [(10, True, 1.0), (5, True, 0.65), (0, True, 0.3),
+     (10, False, 0.3), (5, False, 0.15), (0, False, 0.0)],
 )
 def test_score(reasoning, answer_correct, score):
     verdict = Verdict(**{**GOOD, "reasoning": reasoning, "answer_correct": answer_correct})

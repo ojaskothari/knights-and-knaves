@@ -77,8 +77,8 @@ For each training step:
 1. The student sees a puzzle and writes step-by-step reasoning, ending with `Answer: Ava=knight, Ben=knave`.
 2. It does this **4 times** for the same puzzle.
 3. Each attempt is scored:
-   - **Judge reward (main signal):** Claude reads the puzzle and the student's work, works out the logic itself, and scores whether the reasoning is sound and the answer is right. **The judge never sees the answer key.** A right answer scores 1.0 with sound reasoning, 0.8 with partly sound reasoning and only 0.3 with bad reasoning. A wrong answer scores 0.4, 0.2 or 0.
-   - **Format reward (small):** +0.2 for a clean `Answer:` line.
+   - **Judge reward (main signal):** Claude reads the puzzle and the student's work, works out the logic itself, and scores whether the reasoning is sound and the answer is right. **The judge never sees the answer key.** Claude rates the reasoning from 0 to 10. A right answer scores 0.3 (bad logic) to 1.0 (perfect logic), and a wrong one scores 0 to 0.3. So lucky guesses earn little, but a nearly right attempt still beats a hopeless one.
+   - **Clear answer reward (small):** +0.2 for a final answer that gives everyone one role. It doesn't need the `Answer:` label.
 4. GRPO compares the 4 attempts and pushes the model toward the ones that scored above average.
 5. Repeat over hundreds of puzzles.
 
@@ -173,7 +173,7 @@ __pycache__/
 |---|---|
 | Colab T4 GPU | Free (daily usage limits) |
 | Qwen model + Python libraries | Free, open source |
-| Claude judge (Anthropic API) | Pay-as-you-go; $5 minimum credit. First 3 calls averaged $0.00036 each, so 6,000 calls (1,500 puzzles × 4 answers) would be about $2. Those were easy 2-person puzzles; harder ones may cost more, up to about $0.004 per call. |
+| Claude judge (Anthropic API) | Pay-as-you-go; $5 minimum credit. Grading 20 real answers averaged $0.0007 each, so 6,000 calls (1,500 puzzles × 4 answers) would be about $4. Too close to the $5 balance, so the first run should be smaller. |
 
 Fully free alternative: swap the judge for a model with a free API tier (e.g. Gemini via Google AI Studio). Free tiers are rate-limited, so training may slow down or error out.
 
@@ -184,13 +184,15 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 | Step | What | Where | Status |
 |---|---|---|---|
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
-| 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | In progress: judge works on 3 examples; accuracy check on real student answers is next |
-| 3 | Baseline: score the untrained student on the 420 test puzzles | Colab | |
+| 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | ✅ Done: matched the key on 60 of 60 answers |
+| 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop or Colab | Next |
 | 4 | RLAIF training over several sessions, saving checkpoints | Colab | |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |
 | 6 | Charts, examples, README and video | Laptop | |
 
-**Step 4 starts with a 5–10 step trial run** to check memory use, resuming from a checkpoint, and time per step. That tells us how long the full run will take.
+**Step 4 starts small:** 2-person puzzles first, then 3-person ones, with about 2,000 judge calls (roughly $1.40) before deciding whether to spend more. The training script will have a spending cap.
+
+**It begins with a 5–10 step trial run** to check memory use, resuming from a checkpoint, and time per step. That tells us how long the full run will take.
 
 **Why 420 test puzzles?** With 60, the margin of error is about ±12 points. With 420 it's about ±5, small enough to trust a real improvement.
 

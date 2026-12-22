@@ -1,4 +1,4 @@
-# Local development. Training libraries are installed in Colab.
+# Judge, tests and data. The student model needs requirements-student.txt too.
 anthropic>=2.25,<3
 pydantic>=2
 python-dotenv

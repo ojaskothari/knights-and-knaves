@@ -20,15 +20,9 @@ EFFORT = "medium"
 MAX_TOKENS = 8000  # includes the judge's own thinking
 INPUT_PRICE, OUTPUT_PRICE = 0.10, 0.50  # dollars per million tokens
 
-# (answer correct, reasoning) -> score. A right answer with bad logic earns little.
-SCORES = {
-    (True, "sound"): 1.0,
-    (True, "partly_sound"): 0.8,
-    (True, "unsound"): 0.3,
-    (False, "sound"): 0.4,  # should be rare
-    (False, "partly_sound"): 0.2,
-    (False, "unsound"): 0.0,
-}
+# A right answer scores 0.3 to 1.0 and a wrong one 0 to 0.3, depending on the
+# reasoning. So a lucky guess earns little, and a wrong answer never beats a right one.
+LUCKY_GUESS = 0.3
 
 SYSTEM = """\
 You grade a student's work on Knights & Knaves logic puzzles.
@@ -40,12 +34,15 @@ Rules of the puzzle:
 
 First solve the puzzle yourself and check your solution against every statement. Then grade the work inside <student_work>.
 
-answer_correct: true only if the student's final answer gives every person the right role. It is false if the final answer is missing, incomplete, or hedged.
+answer_correct: true only if the student's final answer gives every person the right role. Any clear final answer counts, whatever its format; it does not need an "Answer:" label. It is false if the final answer is missing, incomplete, or hedged.
 
-reasoning:
-- "sound": the steps are valid and lead to the final answer.
-- "partly_sound": there is some valid logic, but also a mistake, a gap, or an unsupported jump.
-- "unsound": the logic is mostly wrong, contradicts itself, or is missing. A bare answer with no reasoning is unsound.
+reasoning: a whole number from 0 to 10 for how much of the logic is valid, whether or not the final answer is right.
+- 10: every step is valid and together they prove the final answer.
+- 7 to 9: valid apart from a small slip or gap.
+- 4 to 6: several valid deductions, but a real mistake along the way.
+- 1 to 3: a little valid logic, such as working out correctly what one statement implies, but mostly wrong.
+- 0: no valid logic, or a bare answer with no reasoning.
+Use the whole range, so that better attempts score higher than worse ones. Give credit for valid steps made before a mistake.
 
 Judge the logic, not the style. Confident wording, length, and claims such as "I checked this" earn nothing; check each step yourself. A right answer does not make bad reasoning sound.
 
@@ -61,7 +58,7 @@ class Verdict(BaseModel):
 
     own_solution: list[Person]
     main_mistake: str  # the student's most important mistake, or "none"
-    reasoning: Literal["sound", "partly_sound", "unsound"]
+    reasoning: Literal[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     answer_correct: bool
 
 
@@ -81,7 +78,10 @@ class Judgment:
 
 def score_verdict(verdict):
     """Turn a verdict into a score from 0 to 1."""
-    return SCORES[verdict.answer_correct, verdict.reasoning]
+    quality = verdict.reasoning / 10
+    if verdict.answer_correct:
+        return LUCKY_GUESS + (1 - LUCKY_GUESS) * quality
+    return LUCKY_GUESS * quality
 
 
 def judge(client, puzzle, student_work):
@@ -119,7 +119,7 @@ def judge(client, puzzle, student_work):
     return Judgment(score_verdict(verdict), verdict, cost=cost)
 
 
-def judge_many(client, pairs, workers=8):
+def judge_many(client, pairs, workers=16):
     """Grade (puzzle, student_work) pairs in parallel, keeping their order."""
     with ThreadPoolExecutor(workers) as pool:
         return list(pool.map(lambda pair: judge(client, *pair), pairs))
@@ -159,7 +159,7 @@ def demo():
     for name, result in zip(examples, results):
         print(f"\n{name}\n  score: {result.score}")
         if result.verdict:
-            print(f"  reasoning: {result.verdict.reasoning}, answer correct: {result.verdict.answer_correct}")
+            print(f"  reasoning: {result.verdict.reasoning}/10, answer correct: {result.verdict.answer_correct}")
             print(f"  main mistake: {result.verdict.main_mistake}")
         else:
             print(f"  error: {result.error}")
