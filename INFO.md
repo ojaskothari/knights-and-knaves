@@ -70,14 +70,14 @@ Result: as many puzzles as we need, each with a guaranteed-correct answer key.
 ## 4. How the training works
 
 **Student model:** `Qwen/Qwen2.5-1.5B-Instruct` (small, open-source, free)
-**Judge:** Claude Haiku via the Anthropic API
+**Judge:** Claude Haiku 5.5 (`claude-haiku-5-5`) via the Anthropic API
 
 For each training step:
 
 1. The student sees a puzzle and writes step-by-step reasoning, ending with `Answer: Ava=knight, Ben=knave`.
 2. It does this **4 times** for the same puzzle.
 3. Each attempt is scored:
-   - **Judge reward (main signal):** Claude reads the puzzle and the student's work, works out the logic itself, and scores whether the reasoning is sound and the answer is right. **The judge never sees the answer key.**
+   - **Judge reward (main signal):** Claude reads the puzzle and the student's work, works out the logic itself, and scores whether the reasoning is sound and the answer is right. **The judge never sees the answer key.** A right answer scores 1.0 with sound reasoning, 0.8 with partly sound reasoning and only 0.3 with bad reasoning. A wrong answer scores 0.4, 0.2 or 0.
    - **Format reward (small):** +0.2 for a clean `Answer:` line.
 4. GRPO compares the 4 attempts and pushes the model toward the ones that scored above average.
 5. Repeat over hundreds of puzzles.
@@ -147,7 +147,7 @@ knights-and-knaves/
 ├── answers.py         # reads and checks the student's answers
 ├── data/              # train, dev and test puzzles
 ├── tests/             # run with: python -m pytest
-├── judge.py           # (step 2) the Claude judge
+├── judge.py           # the Claude judge
 ├── evaluate.py        # (step 3) judge score and true accuracy
 ├── train.py           # (step 4) GRPO training
 ├── notebook.ipynb     # (step 3) runs everything on Colab
@@ -162,6 +162,7 @@ grpo-*/
 __pycache__/
 .pytest_cache/
 .DS_Store
+.venv/
 ```
 
 ---
@@ -172,7 +173,7 @@ __pycache__/
 |---|---|
 | Colab T4 GPU | Free (daily usage limits) |
 | Qwen model + Python libraries | Free, open source |
-| Claude judge (Anthropic API) | Pay-as-you-go; $5 minimum credit. Step 2 measures the cost per call so we can estimate the full run before starting it. |
+| Claude judge (Anthropic API) | Pay-as-you-go; $5 minimum credit. First 3 calls averaged $0.00036 each, so 6,000 calls (1,500 puzzles × 4 answers) would be about $2. Those were easy 2-person puzzles; harder ones may cost more, up to about $0.004 per call. |
 
 Fully free alternative: swap the judge for a model with a free API tier (e.g. Gemini via Google AI Studio). Free tiers are rate-limited, so training may slow down or error out.
 
@@ -183,7 +184,7 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 | Step | What | Where | Status |
 |---|---|---|---|
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
-| 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | Next |
+| 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | In progress: judge works on 3 examples; accuracy check on real student answers is next |
 | 3 | Baseline: score the untrained student on the 420 test puzzles | Colab | |
 | 4 | RLAIF training over several sessions, saving checkpoints | Colab | |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |

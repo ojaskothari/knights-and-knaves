@@ -1,2 +1,5 @@
 # Local development. Training libraries are installed in Colab.
-pytest
+anthropic>=2.25,<3
+pydantic>=2
+python-dotenv
+pytest>=8,<9
