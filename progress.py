@@ -33,6 +33,8 @@ def main():
     parser.add_argument("run", type=Path)
     parser.add_argument("--every", type=int, default=25)
     args = parser.parse_args()
+    if not (args.run / "attempts.jsonl").exists():
+        raise SystemExit("No attempts yet: training stopped before Claude graded anything.")
     attempts = [json.loads(line) for line in (args.run / "attempts.jsonl").read_text().splitlines()]
     print(f"{'steps':>9}{'judge score':>13}{'judged right':>14}{'reasoning':>11}{'clear answer':>14}{'failed calls':>14}")
     for r in summarize(attempts, args.every):

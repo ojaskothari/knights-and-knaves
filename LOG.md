@@ -288,3 +288,28 @@ Qwen wrote "Given that Rosa and Leo are both knights…" and then answered "Mia=
 **Built:** `notebook.ipynb`, which runs our tested scripts in order: setup, an 8-step trial (at most $0.10), stage 1 on 2-person puzzles (at most $1.50), then the post-test. `progress.py` shows whether the judge's scores are rising. Checkpoints go to Google Drive, so a disconnect doesn't lose the run.
 
 It hasn't been run on Colab yet. The trial will show the real speed, memory use and cost.
+
+---
+
+## 2026-12-22: First Colab try crashed
+
+Training stopped during setup, before any judge calls, so it cost nothing. Colab comes with an old copy of `torchao`, a library we don't use, and the LoRA library refuses to run next to it. We got the same error on the Mac by installing that version, and removing it fixed it. The notebook now removes it during setup.
+
+---
+
+## 2026-12-22: The trial run works
+
+Eight training steps on Colab's free T4 GPU: the first time the real Qwen, the GPU and Claude ran together.
+
+| | Trial (8 steps) | Stage 1 at this rate (250 steps) |
+|---|---|---|
+| Time | 8 minutes (58 seconds a step) | about 4 hours |
+| Cost | 3.7 cents | about $1.16 |
+| Failed judge calls | 0 of 64 | |
+| Answers cut off | 1 of 64 | |
+
+**Not evidence of learning:** the average judge score was 0.17 in the first 4 steps and 0.29 in the last 4. Those were different puzzles, only 32 attempts each, and the learning rate was still warming up. We need many more steps to see a real trend.
+
+**Memory is tight.** At step 4 the GPU briefly ran out, then recovered. We added a setting that wastes less GPU memory. If a run does crash, it resumes from the last checkpoint, at most 25 steps back.
+
+**API spending so far:** about 9 cents.

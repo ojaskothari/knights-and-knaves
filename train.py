@@ -13,6 +13,7 @@ The answer key is dropped when the puzzles are loaded, so it can't affect traini
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from answers import parse_answer
@@ -144,6 +145,11 @@ def main():
     parser.add_argument("--adapter", help="continue from a trained adapter")
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     args = parser.parse_args()
+
+    # A T4 only just fits this. Less wasted GPU memory makes a crash less likely.
+    # Must be set before torch loads. Older versions of torch use the second name.
+    os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
     from transformers.trainer_utils import get_last_checkpoint
 

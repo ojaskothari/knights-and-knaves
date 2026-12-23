@@ -189,7 +189,7 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
 | 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | ✅ Done: matched the key on 60 of 60 answers |
 | 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop | ✅ Done: 19% on 3-person puzzles |
-| 4 | RLAIF training over several sessions, saving checkpoints | Colab | Next: script and notebook ready, trial run first |
+| 4 | RLAIF training over several sessions, saving checkpoints | Colab | Trial run passed; stage 1 is next (about 4 hours, $1.20) |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |
 | 6 | Charts, examples, README and video | Laptop | |
 
