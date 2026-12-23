@@ -19,6 +19,8 @@ MODEL = "claude-haiku-5-5"
 EFFORT = "medium"
 MAX_TOKENS = 8000  # includes the judge's own thinking
 INPUT_PRICE, OUTPUT_PRICE = 0.10, 0.50  # dollars per million tokens
+# Used for budgeting: a full-length reply plus a generous 5,000 input tokens.
+MAX_CALL_COST = (5000 * INPUT_PRICE + MAX_TOKENS * OUTPUT_PRICE) / 1_000_000
 
 # A right answer scores 0.3 to 1.0 and a wrong one 0 to 0.3, depending on the
 # reasoning. So a lucky guess earns little, and a wrong answer never beats a right one.
@@ -103,7 +105,8 @@ def judge(client, puzzle, student_work):
             }],
         )
     except ValidationError:
-        return Judgment(None, error="unreadable verdict")
+        # We were charged, but the reply's real cost is lost, so assume the most.
+        return Judgment(None, error="unreadable verdict", cost=MAX_CALL_COST)
     except (anthropic.RateLimitError, anthropic.APIConnectionError) as error:
         return Judgment(None, error=type(error).__name__)
     except anthropic.APIStatusError as error:

@@ -1,0 +1,117 @@
+"""Tests for training. They use a fake judge, so they cost nothing."""
+
+import json
+from argparse import Namespace
+from types import SimpleNamespace
+
+import pytest
+
+import train
+from judge import MAX_CALL_COST, Judgment, Verdict
+
+CLEAR = "Answer: Ava=knight, Ben=knave"
+
+
+def judgment(score, cost=0.001):
+    if score is None:
+        return Judgment(None, error="server error 500")
+    verdict = Verdict(own_solution=[], main_mistake="none", reasoning=5, answer_correct=True)
+    return Judgment(score, verdict, cost=cost)
+
+
+def call(reward, texts):
+    n = len(texts)
+    return reward(
+        completions=[[{"role": "assistant", "content": t}] for t in texts], id=["p"] * n,
+        puzzle=["P"] * n, names=[["Ava", "Ben"]] * n, trainer_state=SimpleNamespace(global_step=3),
+    )
+
+
+def test_puzzles_are_loaded_without_the_answer_key():
+    rows = train.load_puzzles([2])
+    assert len(rows) == 300
+    assert all(set(row) == {"id", "puzzle", "names", "n_people"} for row in rows)
+
+
+def test_reward_is_the_score_plus_a_clear_answer_bonus(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "judge_many", lambda client, pairs: [judgment(0.5), judgment(0.1), judgment(None)])
+    reward = train.JudgeReward(None, tmp_path / "log.jsonl")
+    rewards = call(reward, [CLEAR, "no idea", CLEAR])
+    assert rewards[:2] == [pytest.approx(0.7), pytest.approx(0.1)]
+    assert rewards[2] is None  # a failed call is skipped, not scored 0
+    assert len((tmp_path / "log.jsonl").read_text().splitlines()) == 3
+
+
+def test_stops_if_every_call_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "judge_many", lambda client, pairs: [judgment(None) for _ in pairs])
+    with pytest.raises(RuntimeError, match="Every judge call failed"):
+        call(train.JudgeReward(None, tmp_path / "log.jsonl"), [CLEAR, CLEAR])
+
+
+def test_spending_carries_over_when_a_run_resumes(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "judge_many", lambda client, pairs: [judgment(0.5) for _ in pairs])
+    call(train.JudgeReward(None, tmp_path / "log.jsonl"), [CLEAR] * 4)
+    assert train.JudgeReward(None, tmp_path / "log.jsonl").spent == pytest.approx(0.004)
+
+
+def test_budget_leaves_room_for_the_most_expensive_step():
+    step = train.CALLS_PER_STEP * MAX_CALL_COST
+    assert train.can_afford_step(1.0 - step - 0.0001, 1.0)
+    assert not train.can_afford_step(1.0 - step + 0.0001, 1.0)
+
+
+@pytest.fixture
+def tiny_run(tmp_path, monkeypatch):
+    """Real GRPO training of a tiny random model on the CPU."""
+    pytest.importorskip("trl")
+    from transformers import AutoTokenizer, Qwen2Config, Qwen2ForCausalLM
+
+    from student import MODEL
+
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, padding_side="left")
+    sizes = dict(hidden_size=16, intermediate_size=32, num_hidden_layers=1, num_attention_heads=2, num_key_value_heads=2)
+
+    def fake_judge_many(client, pairs):
+        return [judgment(None if i == 0 else i / 4) for i in range(len(pairs))]  # includes a failed call
+
+    monkeypatch.setattr(train, "judge_many", fake_judge_many)
+
+    def run(steps, budget, output=tmp_path / "run", adapter=None, resume=None):
+        output.mkdir(exist_ok=True)
+        model = Qwen2ForCausalLM(Qwen2Config(vocab_size=len(tokenizer), **sizes))
+        reward = train.JudgeReward(None, output / "attempts.jsonl")
+        args = Namespace(output=output, steps=steps, budget=budget, adapter=adapter, learning_rate=1e-3)
+        trainer = train.make_trainer(
+            model, tokenizer, train.load_puzzles([2])[:8], reward, args,
+            use_cpu=True, bf16=False, max_completion_length=8, save_steps=1,
+        )
+        lora = {k: v.detach().clone() for k, v in trainer.model.named_parameters() if v.requires_grad}
+        trainer.train(resume_from_checkpoint=resume)
+        moved = any((v != lora[k]).any() for k, v in trainer.model.named_parameters() if v.requires_grad)
+        trainer.save_model(str(output / "final"))
+        return trainer, reward, moved
+
+    return run
+
+
+def test_trains_saves_and_resumes(tiny_run, tmp_path):
+    trainer, reward, moved = tiny_run(steps=2, budget=100)
+    assert trainer.state.global_step == 2
+    assert moved  # the student's LoRA weights changed
+    attempts = [json.loads(line) for line in (tmp_path / "run/attempts.jsonl").read_text().splitlines()]
+    assert len(attempts) == 2 * train.CALLS_PER_STEP
+    assert (tmp_path / "run/final/adapter_config.json").exists()
+
+    trainer, resumed, _ = tiny_run(steps=3, budget=100, resume=str(tmp_path / "run/checkpoint-2"))
+    assert trainer.state.global_step == 3
+    assert resumed.spent > reward.spent
+
+
+def test_stops_at_the_budget_and_can_continue_from_an_adapter(tiny_run, tmp_path):
+    room_for_one_step = train.CALLS_PER_STEP * MAX_CALL_COST + 0.001
+    trainer, _, _ = tiny_run(steps=5, budget=room_for_one_step)
+    assert trainer.state.global_step == 1
+    # Two steps, because the learning rate warms up from 0 and step 1 changes nothing.
+    trainer, _, moved = tiny_run(steps=2, budget=100, output=tmp_path / "next", adapter=str(tmp_path / "run/final"))
+    assert trainer.state.global_step == 2
+    assert moved

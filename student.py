@@ -1,6 +1,9 @@
 """The student: Qwen2.5-1.5B-Instruct answering puzzles.
 
     python student.py data/dev.jsonl results/dev_answers.jsonl [--limit 8]
+    python student.py data/test.jsonl results/test_before.jsonl --two-person-tries 5
+
+Running it again continues an unfinished run.
 """
 
 import argparse
@@ -30,12 +33,17 @@ def make_messages(row):
     return [{"role": "user", "content": PROMPT.format(puzzle=row["puzzle"], people=people)}]
 
 
-def load_student():
+def load_student(adapter=None):
+    """Load Qwen, plus a trained adapter if there is one."""
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     dtype = torch.float32 if device == "cpu" else torch.float16
     tokenizer = AutoTokenizer.from_pretrained(MODEL, padding_side="left")
-    model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=dtype).to(device).eval()
-    return model, tokenizer
+    model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=dtype)
+    if adapter:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
+    return model.to(device).eval(), tokenizer
 
 
 @torch.inference_mode()
@@ -55,26 +63,50 @@ def answer(model, tokenizer, rows):
     return [(tokenizer.decode(t, skip_special_tokens=True).strip(), end in t.tolist()) for t in new_tokens]
 
 
+def plan_attempts(rows, two_person_tries=1):
+    """List (attempt id, puzzle) pairs, smallest puzzles first.
+
+    There are few two-person test puzzles, so each can be tried several times
+    for a steadier number. Ids look like "test-0004#2".
+    """
+    rows = sorted(rows, key=lambda row: row["n_people"])
+    return [
+        (f"{row['id']}#{k}", row)
+        for row in rows
+        for k in range(two_person_tries if row["n_people"] == 2 else 1)
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("puzzles", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--batch-size", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=50)
+    parser.add_argument("--two-person-tries", type=int, default=1)
+    parser.add_argument("--adapter", help="a trained adapter, for testing after training")
     args = parser.parse_args()
 
     rows = [json.loads(line) for line in args.puzzles.read_text().splitlines()][: args.limit]
-    torch.manual_seed(0)
-    model, tokenizer = load_student()
+    attempts = plan_attempts(rows, args.two_person_tries)
     args.output.parent.mkdir(exist_ok=True)
+    # Pick up where an interrupted run stopped.
+    lines = args.output.read_text().splitlines() if args.output.exists() else []
+    done = {json.loads(line)["id"] for line in lines}
+    todo = [attempt for attempt in attempts if attempt[0] not in done]
+    print(f"{len(done)} answers already saved, {len(todo)} to go", flush=True)
+
+    model, tokenizer = load_student(args.adapter)
     start = time.time()
-    with args.output.open("w") as file:
-        for i in range(0, len(rows), args.batch_size):
-            batch = rows[i : i + args.batch_size]
-            for row, (text, finished) in zip(batch, answer(model, tokenizer, batch)):
-                file.write(json.dumps({"id": row["id"], "answer": text, "finished": finished}) + "\n")
+    with args.output.open("a") as file:
+        for i in range(0, len(todo), args.batch_size):
+            batch = todo[i : i + args.batch_size]
+            torch.manual_seed(len(done) + i)
+            answers = answer(model, tokenizer, [row for _, row in batch])
+            for (attempt_id, _), (text, finished) in zip(batch, answers):
+                file.write(json.dumps({"id": attempt_id, "answer": text, "finished": finished}) + "\n")
             file.flush()
-            print(f"{i + len(batch)}/{len(rows)} answers, {time.time() - start:.0f}s", flush=True)
+            print(f"{i + len(batch)}/{len(todo)} answers, {time.time() - start:.0f}s", flush=True)
 
 
 if __name__ == "__main__":

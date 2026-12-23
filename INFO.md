@@ -130,7 +130,7 @@ Training needs an **NVIDIA GPU**, which a laptop doesn't have. So:
    - Left sidebar 🔑 **Secrets** → add `ANTHROPIC_API_KEY` → turn on notebook access.
 3. **First cell**
    ```python
-   !pip install -q trl peft anthropic datasets
+   !pip install -q -r requirements-train.txt
    import os
    from google.colab import userdata
    os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
@@ -148,9 +148,12 @@ knights-and-knaves/
 ├── data/              # train, dev and test puzzles
 ├── tests/             # run with: python -m pytest
 ├── judge.py           # the Claude judge
-├── evaluate.py        # (step 3) judge score and true accuracy
-├── train.py           # (step 4) GRPO training
-├── notebook.ipynb     # (step 3) runs everything on Colab
+├── student.py         # Qwen answering puzzles
+├── check_judge.py     # compares the judge with the answer key
+├── evaluate.py        # marks the pre-test and post-test with the answer key
+├── train.py           # RLAIF training with a spending cap
+├── progress.py        # shows whether training is working
+├── notebook.ipynb     # runs the training and post-test on Colab
 └── results/           # (steps 3-6) charts and example outputs
 ```
 
@@ -185,12 +188,12 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 |---|---|---|---|
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
 | 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | ✅ Done: matched the key on 60 of 60 answers |
-| 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop or Colab | Next |
-| 4 | RLAIF training over several sessions, saving checkpoints | Colab | |
+| 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop | ✅ Done: 19% on 3-person puzzles |
+| 4 | RLAIF training over several sessions, saving checkpoints | Colab | Next: script and notebook ready, trial run first |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |
 | 6 | Charts, examples, README and video | Laptop | |
 
-**Step 4 starts small:** 2-person puzzles first, then 3-person ones, with about 2,000 judge calls (roughly $1.40) before deciding whether to spend more. The training script will have a spending cap.
+**Step 4 starts small:** 2-person puzzles first, then 3-person ones, with about 2,000 judge calls (roughly $1.40) before deciding whether to spend more. The training script has a spending cap: it saves and stops before going over.
 
 **It begins with a 5–10 step trial run** to check memory use, resuming from a checkpoint, and time per step. That tells us how long the full run will take.
 

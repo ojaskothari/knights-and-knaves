@@ -235,3 +235,56 @@ Every right attempt beat every wrong attempt at the same puzzle.
 **What to expect:** a judge this accurate leaves little room for reward hacking on the final answer. If Qwen learns to fool Claude, it will more likely be on the reasoning score, which the key can't check. We should read some high-scoring answers ourselves.
 
 **API spending so far:** about 5.4 cents.
+
+---
+
+## 2026-12-22: The training script
+
+**Built:** `train.py`, which runs GRPO with Claude as the teacher. Tested with a tiny random model and a fake judge, so it cost nothing. It hasn't trained the real Qwen yet.
+
+**One training step**
+1. Take 2 puzzles. Qwen attempts each one 4 times.
+2. Claude scores all 8 attempts. A clear final answer adds 0.2.
+3. GRPO nudges Qwen toward the attempts that beat their group's average.
+
+**Decisions**
+- **The answer key is removed when puzzles are loaded**, so it can't affect training.
+- **Spending cap:** training saves and stops before a step that could go over budget, and the total carries over if we resume.
+- **Small score gaps stay small.** The library normally stretches every group's scores to the same spread, which would make 0.06 vs 0.09 matter as much as right vs wrong. We turned that off.
+- **A failed judge call is skipped**, never counted as a 0.
+- **Every attempt is saved** with its score and Claude's comments, so we can show Qwen changing over time in the video.
+
+---
+
+## 2026-12-22: The "before" (pre-test)
+
+Untrained Qwen answered all 420 test puzzles, free on the Mac. Two-person scores average 5 tries per puzzle. The answers are in `results/test_before.jsonl`.
+
+| | Accuracy | Random guess | Always the most common answer | Readable | Cut off |
+|---|---|---|---|---|---|
+| 2 people (20 puzzles) | **40.0%** ±13.0 | 25% | 35% | 99% | 0% |
+| 3 people (200) | **19.0%** ±5.5 | 12.5% | 17% | 89% | 8% |
+| 4 people (200) | **5.5%** ±3.2 | 6.25% | 9.5% | 80% | 20% |
+| All (420) | **13.6%** ±3.2 | | | 85% | 13% |
+
+**🎬 The headline:** before training, Qwen is barely better than guessing on 3-person puzzles and no better on 4-person ones.
+
+**The main number to beat: 19% on 3-person puzzles.** The after score needs to reach about 27% before we can be fairly confident the gain is real. The post-test must use the same puzzles, prompt and settings.
+
+**🎬 A "before" answer to show on screen** (test-0195, correct answer: all three are knaves)
+
+> Mia says: "Leo and Rosa are both knights."
+> Leo says: "Rosa and I are different types."
+> Rosa says: "Leo is a knight."
+
+Qwen wrote "Given that Rosa and Leo are both knights…" and then answered "Mia=knave, Leo=knight, **Rosa=knave**". It contradicted itself within a few lines, and it missed that Leo's statement would be false if they were both knights.
+
+**Next:** a Colab notebook, a short trial run, then training.
+
+---
+
+## 2026-12-22: The Colab notebook
+
+**Built:** `notebook.ipynb`, which runs our tested scripts in order: setup, an 8-step trial (at most $0.10), stage 1 on 2-person puzzles (at most $1.50), then the post-test. `progress.py` shows whether the judge's scores are rising. Checkpoints go to Google Drive, so a disconnect doesn't lose the run.
+
+It hasn't been run on Colab yet. The trial will show the real speed, memory use and cost.
