@@ -1,4 +1,4 @@
-"""The student: Qwen2.5-1.5B-Instruct answering puzzles.
+"""The student: Qwen2.5-3B-Instruct answering puzzles. Needs a GPU such as Colab's.
 
     python student.py data/dev.jsonl results/dev_answers.jsonl [--limit 8]
     python student.py data/test.jsonl results/test_before.jsonl --two-person-tries 5
@@ -14,8 +14,8 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
-MAX_NEW_TOKENS = 768
+MODEL = "Qwen/Qwen2.5-3B-Instruct"  # the first runs, up to 2026-12-22, used the 1.5B version
+MAX_NEW_TOKENS = 1536  # room to check all 16 cases of a 4-person puzzle
 TEMPERATURE = 0.7  # at 1.0, some answers drifted into nonsense
 
 PROMPT = """\
@@ -82,7 +82,7 @@ def main():
     parser.add_argument("puzzles", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--batch-size", type=int, default=50)
+    parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--two-person-tries", type=int, default=1)
     parser.add_argument("--adapter", help="a trained adapter, for testing after training")
     args = parser.parse_args()

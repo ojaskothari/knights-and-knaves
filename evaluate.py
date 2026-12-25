@@ -1,6 +1,10 @@
 """Score saved test answers against the answer key. Free: no API calls.
 
-    python evaluate.py results/test_before.jsonl
+    python evaluate.py answers.jsonl
+
+The first runs used the same puzzles with other names, so for those add the old set:
+
+    python evaluate.py results/test_before.jsonl results/puzzles_1.5b
 """
 
 import json
@@ -9,7 +13,6 @@ from pathlib import Path
 
 from answers import parse_answer
 
-PUZZLES = Path("data/test.jsonl")
 
 
 def evaluate(puzzles, answers):
@@ -52,9 +55,13 @@ def evaluate(puzzles, answers):
 
 
 def main():
-    puzzles = {row["id"]: row for row in map(json.loads, PUZZLES.read_text().splitlines())}
+    folder = Path(sys.argv[2] if len(sys.argv) > 2 else "data")
+    puzzles = {
+        row["id"]: row for name in ("test", "dev")
+        for row in map(json.loads, (folder / f"{name}.jsonl").read_text().splitlines())
+    }
     answers = [json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]
-    print(f"{len({row['id'].split('#')[0] for row in answers})} of {len(puzzles)} test puzzles answered\n")
+    print(f"{len({row['id'].split('#')[0] for row in answers})} puzzles answered\n")
     print(f"{'':10}{'puzzles':>8}{'accuracy':>16}{'readable':>10}{'right if readable':>19}{'cut off':>9}")
     for name, r in evaluate(puzzles, answers).items():
         accuracy = f"{r['accuracy']:.1%} ±{r['margin'] * 100:.1f}"

@@ -1,8 +1,8 @@
 """RLAIF training: GRPO with the Claude judge as the teacher. Costs API credit.
 
-    python train.py --output grpo-stage1 --people 2 --steps 250 --budget 1.50
+    python train.py --output grpo-stage1 --people 2 --steps 75 --budget 0.85
 
-Each step uses 2 puzzles with 4 attempts each, so 8 judge calls. Running the
+Each step uses 4 puzzles with 4 attempts each, so 16 judge calls. Running the
 same command again resumes from the last checkpoint. To continue on harder
 puzzles, start a new run from the trained adapter:
 
@@ -14,6 +14,7 @@ The answer key is dropped when the puzzles are loaded, so it can't affect traini
 import argparse
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 from answers import parse_answer
@@ -21,18 +22,43 @@ from judge import MAX_CALL_COST, judge_many, make_client
 
 PUZZLES = Path("data/train.jsonl")
 ATTEMPTS_PER_PUZZLE = 4
-PUZZLES_PER_STEP = 2
+PUZZLES_PER_STEP = 4
 CALLS_PER_STEP = ATTEMPTS_PER_PUZZLE * PUZZLES_PER_STEP
 CLEAR_ANSWER_BONUS = 0.2
+# Stop if this share of recent answers is the same, such as "both knights" every
+# time. The first stage 1 run fell into that shortcut. Untrained Qwen's favorite is 42%.
+SHORTCUT_SHARE = 0.7
+SHORTCUT_WINDOW = 5 * CALLS_PER_STEP
 
 
-def load_puzzles(people):
+def load_puzzles(people, path=PUZZLES):
     """Load training puzzles of these sizes, without their solutions."""
-    rows = [json.loads(line) for line in PUZZLES.read_text().splitlines()]
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
     return [
         {"id": r["id"], "puzzle": r["puzzle"], "names": r["names"], "n_people": r["n_people"]}
         for r in rows if r["n_people"] in people
     ]
+
+
+def answer_pattern(text, names):
+    """The roles in the order people are named, such as "knight/knave", or None if unclear."""
+    roles = parse_answer(text, names)
+    return "/".join(roles[name] for name in names) if roles else None
+
+
+def favorite_answer(patterns):
+    """The most common answer and its share of all attempts. Needs no answer key."""
+    counts = Counter(p for p in patterns if p)
+    if not counts:
+        return None, 0.0
+    pattern, count = counts.most_common(1)[0]
+    return pattern, count / len(patterns)
+
+
+def found_shortcut(patterns):
+    """Is the student giving nearly the same answer to every recent puzzle?"""
+    recent = patterns[-SHORTCUT_WINDOW:]
+    return len(recent) == SHORTCUT_WINDOW and favorite_answer(recent)[1] >= SHORTCUT_SHARE
 
 
 class JudgeReward:
@@ -47,7 +73,9 @@ class JudgeReward:
         self.client = client
         self.log_path = log_path
         lines = log_path.read_text().splitlines() if log_path.exists() else []
-        self.spent = sum(json.loads(line)["cost"] for line in lines)  # includes earlier sessions
+        rows = [json.loads(line) for line in lines]  # includes earlier sessions
+        self.spent = sum(row["cost"] for row in rows)
+        self.patterns = [row["pattern"] for row in rows]
 
     def __call__(self, completions, id, puzzle, names, trainer_state, **_):
         texts = [completion[0]["content"] for completion in completions]
@@ -55,15 +83,17 @@ class JudgeReward:
         rewards = []
         with self.log_path.open("a") as file:
             for puzzle_id, people, text, result in zip(id, names, texts, results):
-                clear = parse_answer(text, people) is not None
+                pattern = answer_pattern(text, people)
+                clear = pattern is not None
                 # No score means the call failed. None tells the trainer to skip this
                 # attempt; a 0 would teach that the answer was bad.
                 reward = None if result.score is None else result.score + CLEAR_ANSWER_BONUS * clear
                 rewards.append(reward)
                 self.spent += result.cost
+                self.patterns.append(pattern)
                 file.write(json.dumps({
                     "step": trainer_state.global_step, "id": puzzle_id, "answer": text,
-                    "reward": reward, "score": result.score, "clear_answer": clear,
+                    "reward": reward, "score": result.score, "clear_answer": clear, "pattern": pattern,
                     "verdict": result.verdict.model_dump() if result.verdict else None,
                     "error": result.error, "cost": result.cost,
                 }) + "\n")
@@ -87,11 +117,15 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
 
     from student import MAX_NEW_TOKENS, TEMPERATURE, make_messages
 
-    class StopAtBudget(TrainerCallback):
+    class StopEarly(TrainerCallback):
         def on_step_end(self, _args, state, control, **kwargs):
             print(f"step {state.global_step}: ${reward.spent:.3f} of ${args.budget:.2f} spent", flush=True)
             if not can_afford_step(reward.spent, args.budget):
                 print("Stopping: another step could go over the budget.")
+                control.should_save = control.should_training_stop = True
+            if found_shortcut(reward.patterns):
+                favorite, share = favorite_answer(reward.patterns[-SHORTCUT_WINDOW:])
+                print(f"Stopping: {share:.0%} of recent answers were {favorite}. That's a shortcut, not logic.")
                 control.should_save = control.should_training_stop = True
 
     gpu = torch.cuda.is_available()
@@ -100,7 +134,7 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
         output_dir=str(args.output),
         max_steps=args.steps,
         num_generations=ATTEMPTS_PER_PUZZLE,
-        # One puzzle at a time, two per update, to fit in a T4's memory.
+        # One puzzle at a time, four per update, to fit in a T4's memory.
         per_device_train_batch_size=ATTEMPTS_PER_PUZZLE,
         gradient_accumulation_steps=PUZZLES_PER_STEP,
         max_completion_length=MAX_NEW_TOKENS,
@@ -132,7 +166,7 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
         args=GRPOConfig(**settings),
         train_dataset=Dataset.from_list([{"prompt": make_messages(r), **r} for r in rows]),
         peft_config=None if args.adapter else lora,
-        callbacks=[StopAtBudget()],
+        callbacks=[StopEarly()],
     )
 
 
@@ -143,7 +177,7 @@ def main():
     parser.add_argument("--steps", type=int, required=True)
     parser.add_argument("--budget", type=float, required=True, help="most to spend on this run, in dollars")
     parser.add_argument("--adapter", help="continue from a trained adapter")
-    parser.add_argument("--learning-rate", type=float, default=1e-4)
+    parser.add_argument("--learning-rate", type=float, default=3e-5)
     args = parser.parse_args()
 
     # A T4 only just fits this. Less wasted GPU memory makes a crash less likely.

@@ -14,7 +14,7 @@ from pathlib import Path
 from answers import is_correct
 from judge import judge_many, make_client
 
-PUZZLES = Path("data/dev.jsonl")
+PUZZLES = Path("results/puzzles_1.5b/dev.jsonl")  # the names used when these were answered
 ANSWERS = Path("results/dev_answers.jsonl")
 VERDICTS = Path("results/dev_verdicts.jsonl")
 GROUP_ANSWERS = Path("results/dev_groups_2_people.jsonl")

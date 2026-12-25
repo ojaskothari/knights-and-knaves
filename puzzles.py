@@ -17,8 +17,8 @@ import random
 from itertools import combinations, permutations, product
 
 NAMES = [
-    "Ava", "Ben", "Cara", "Dan", "Ella", "Finn", "Grace", "Hugo", "Iris", "Jack",
-    "Kira", "Leo", "Mia", "Noah", "Olive", "Paul", "Quinn", "Rosa", "Sam", "Tara",
+    "Ava", "Ojas", "Kobe", "Arnav", "Eileen", "Finn", "Grace", "Hugo", "Iris", "Jack",
+    "Kira", "Leo", "Mia", "James", "Bob", "Paul", "Quinn", "Rosa", "Sam", "Tara",
 ]
 ROLES = (True, False)
 

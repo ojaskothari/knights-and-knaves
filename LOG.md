@@ -313,3 +313,136 @@ Eight training steps on Colab's free T4 GPU: the first time the real Qwen, the G
 **Memory is tight.** At step 4 the GPU briefly ran out, then recovered. We added a setting that wastes less GPU memory. If a run does crash, it resumes from the last checkpoint, at most 25 steps back.
 
 **API spending so far:** about 9 cents.
+
+---
+
+## 2026-12-22: 🎬 Stage 1 isn't learning
+
+After 103 of 250 steps (48 cents), the reward hasn't improved. It includes the 0.2 bonus for a clear answer.
+
+| Steps | Average reward | Answers cut off |
+|---|---|---|
+| 1–25 | 0.38 | 4% |
+| 26–50 | 0.33 | 5% |
+| 51–75 | 0.39 | 1% |
+| 76–95 | 0.40 | 1% |
+| 96–103 | **0.26** | **23%** |
+
+- **It isn't overtraining on single puzzles.** The run hadn't finished its first pass through the 300 puzzles, so none had been repeated. Memorizing would also push the training reward up, and it stayed flat.
+- **Often there was nothing to compare.** GRPO learns from the gaps between attempts at the same puzzle. In 24 of 103 steps, all the attempts scored almost the same, mostly because they were all wrong.
+- **Each update is noisy.** It rests on only 2 puzzles with 4 attempts each.
+- **The last 8 steps got worse:** longer answers and more cut-offs. That is a short stretch, so it could partly be chance.
+
+The noise and the missing gaps are our best explanation, not proven yet. **Recommended:** stop, read the saved attempts, then restart with more attempts per puzzle and a lower learning rate.
+
+---
+
+## 2026-12-22: 🎬 Why stage 1 failed: "both knights" every time
+
+Reading all 840 saved answers showed what the averages hid. **Qwen had stopped solving puzzles and was giving nearly everyone the same answer.** This replaces our first explanation above.
+
+| Steps | Most common answer | Judged right |
+|---|---|---|
+| 0–14 | 48% knight/knave | 27% |
+| 15–29 | 58% knight/knight | 28% |
+| 30–44 | **96% knight/knight** | 12% |
+| 45–59 | **96% knight/knight** | 25% |
+| 60–74 | 88% knight/knight | 33% |
+| 75–89 | 52% knight/knight | 28% |
+| 90–104 | 31% knave/knave | 27% |
+
+- **Why the score looked flat:** about a quarter of the training puzzles really are "both knights", so the shortcut is right about as often as untrained Qwen was. "Judged right" mostly followed how many such puzzles came up.
+- **Why nothing pulled it back:** once all 4 attempts say the same thing, there's no better attempt to learn from.
+- **Likely cause:** in the first 20 steps, "both knights" happened to earn the most reward. With only 2 puzzles per update and a high learning rate, that small lead snowballed.
+- **The judge wasn't fooled.** It matched the answer key on 827 of 840 answers (98.5%), and gave the shortcut's reasoning low marks. The problem was how we trained.
+
+A real example, with Qwen's answer "both knights":
+
+> Jack says: "Iris and I are different types."
+> Iris says: "Jack and I are different types."
+
+If they were both knights, both statements would be false.
+
+**Changes for the second try**, starting again from the original Qwen:
+- 4 puzzles per update instead of 2, so one lucky puzzle matters less.
+- Learning rate 0.00003 instead of 0.0001, so each change is smaller.
+- Training stops by itself if 70% of the last 5 steps' answers are the same. This doesn't use the answer key. On the first run's answers, the same check would have stopped at step 29.
+- `progress.py` now shows the most common answer.
+
+We dropped the idea of 8 attempts per puzzle: before the shortcut took over, 31 of the first 50 puzzles already had both right and wrong attempts.
+
+**Plan:** 75 steps, 1,200 judge calls, about $0.70 and at most $0.85. **API spending so far:** about 58 cents.
+
+---
+
+## 2026-12-22: 🎬 What other people's experiments say
+
+Before paying for a second try, we looked for earlier work. **It says the 75-step plan above would very likely fail too, so it's on hold.**
+
+The closest match is [Chen et al., 2025](https://arxiv.org/abs/2505.17988): the same Qwen2.5-1.5B family, the same kind of puzzle, and GRPO. They used an answer key as the reward. Average accuracy on 4 to 8 people:
+
+| Their setup | Accuracy |
+|---|---|
+| Qwen2.5-1.5B-Instruct, untrained | 2% |
+| The same model after GRPO alone | 32% |
+| Qwen2.5-1.5B base, after 846 worked solutions from a stronger AI | 0.2% |
+| The same, then GRPO | **82%** |
+
+- **So a model this small can learn these puzzles,** including 8-person ones it never trained on (65%).
+- **Worked solutions first made the biggest difference, but only together with GRPO.** On their own they didn't help in that test.
+- **Our run was tiny next to theirs.** They used 1,024 attempts per update; we used 8, and planned 16. Their learning rate was 0.000005; ours was 0.0001. One of their updates would cost us about 60 cents in judge calls, and the 125 updates behind the 82% about $74.
+- [Logic-RL](https://arxiv.org/abs/2502.14768) took a 7B model from 19% to 89%, with 3,600 steps. They also warn that simple training collapses into shortcuts, as ours did.
+
+Our remaining credit (about $4.40) pays for roughly 7,600 judge calls, so copying their GRPO stage isn't possible.
+
+---
+
+## 2026-12-24: 🎬 New plan: lessons first, then RLAIF. Is there enough RLAIF to matter?
+
+**Plan:** Claude writes worked solutions and Qwen trains on them. Then Qwen makes 8 attempts per puzzle, Claude grades them, and Qwen learns to prefer the good ones (DPO). A copy trained on randomly chosen pairs shows whether Claude's grades caused the gain. First we rehearse all of it for free, with code-written lessons and the answer key as a stand-in grader, and throw that model away.
+
+**What similar studies gained from this kind of feedback:**
+
+| Study | Model and task | Accuracy before → after |
+|---|---|---|
+| [Qi et al., 2026](https://arxiv.org/abs/2606.01075) | Gemma 4B, 2–3 person puzzles, perfect grader | 62% → 78% |
+| Same | Qwen2.5-7B, 2–3 person puzzles, perfect grader | 41% → 59% |
+| Same | Gemma 1B, 2–8 person puzzles, grading itself | 8% → 8% |
+| [Hard-negative DPO, 2025](https://arxiv.org/abs/2512.19728) | Qwen2.5-1.5B after lessons, math, about 10,000 chosen pairs | 76% → 80% |
+| [Learning-rate study, 2026](https://huggingface.co/NiteeshSK/math_square) | Qwen2.5-1.5B after lessons, math | 48% → 47% at best |
+
+- **For us:** big gains on these exact puzzles, and an accurate grader (Claude matched the key on 98.5% of answers).
+- **Against us:** our model is smaller, and the two math studies with its exact size gained little or nothing. The 1B model that started at 8% didn't improve, so the lessons have to work first.
+- **Changes:** grade about 750 puzzles instead of 300, and test each puzzle 5 times. In a rough simulation, one try per puzzle caught a true 6-point gain only 31% of the time; five tries caught it 93% of the time.
+
+---
+
+## 2026-12-24: Switching to Qwen2.5-3B, and the lessons are built
+
+**Decision:** the goal is for Qwen2.5-3B-Instruct to solve these puzzles with high accuracy and sound logic. In [one study](https://arxiv.org/abs/2610.00991) the untrained 3B model scored 55% on knights and knaves against 30% for 1.5B (majority vote of 160 answers). It needs its own "before" test; the 19% belongs to the 1.5B model.
+
+**🎬 The method we'll teach:** try every combination of knights and knaves, check each statement, stop at the first contradiction, and keep the one case that fits. Example:
+
+> Case 1: Ben=knight, Dan=knight
+> - Ben's statement: Dan is a knight. False, from a knight: contradiction.
+>
+> Case 2: Ben=knight, Dan=knave
+> - Ben's statement: Dan is a knave. True, from a knight: fits.
+> - Dan's statement: Ben is a knight and Dan is a knave. False, from a knave: fits.
+> Every statement fits.
+
+**Built:** `lessons.py` writes these solutions with code, and `teach.py` trains on them. All 1,600 solutions we checked reach the right answer. Training uses 2- and 3-person puzzles, so 4-person puzzles, with 16 cases instead of 8, still test whether the method carries over.
+
+**Also changed:** answers can now be 1,536 tokens long instead of 768, because a full 4-person solution takes about 1,200. The new "before" test uses the same limit, so the comparison stays fair.
+
+---
+
+## 2026-12-24: Code writes the real lessons
+
+**Decision:** the code-written lessons are no longer just a rehearsal. They replace the plan to have Claude write them. They're free, always correct, and never use the saved answer key: the code reads who said what and tries every case itself. All the remaining credit can go to Claude's grading in the RLAIF stage.
+
+**🎬 The limit, and why RLAIF exists:** this only works because the puzzles have exact rules that code can follow. No code could write perfect example summaries, so there you'd need a person or an AI.
+
+**If the lessons work very well,** 2- and 3-person puzzles may leave little for RLAIF to improve. We'd then use it on bigger puzzles and keep an even bigger size for the final test.
+
+**New names:** the puzzles now use some new names. The logic of every puzzle is unchanged. The old set is in `results/puzzles_1.5b/`, because the 1.5B results refer to it. The Colab output of the failed run is saved in commit 4f9273b.

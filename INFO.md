@@ -69,7 +69,7 @@ Result: as many puzzles as we need, each with a guaranteed-correct answer key.
 
 ## 4. How the training works
 
-**Student model:** `Qwen/Qwen2.5-1.5B-Instruct` (small, open-source, free)
+**Student model:** `Qwen/Qwen2.5-3B-Instruct` (small, open weights, free for non-commercial use). The first runs used the 1.5B version.
 **Judge:** Claude Haiku 5.5 (`claude-haiku-5-5`) via the Anthropic API
 
 For each training step:
@@ -80,9 +80,12 @@ For each training step:
    - **Judge reward (main signal):** Claude reads the puzzle and the student's work, works out the logic itself, and scores whether the reasoning is sound and the answer is right. **The judge never sees the answer key.** Claude rates the reasoning from 0 to 10. A right answer scores 0.3 (bad logic) to 1.0 (perfect logic), and a wrong one scores 0 to 0.3. So lucky guesses earn little, but a nearly right attempt still beats a hopeless one.
    - **Clear answer reward (small):** +0.2 for a final answer that gives everyone one role. It doesn't need the `Answer:` label.
 4. GRPO compares the 4 attempts and pushes the model toward the ones that scored above average.
-5. Repeat over hundreds of puzzles.
+5. Each update combines 4 puzzles. Repeat over hundreds of puzzles.
+6. **Shortcut check:** if 70% of recent answers are the same (such as "both knights" every time), training stops. This needs no answer key.
 
 **The answer key is never a reward.** It also doesn't decide when to stop training or which checkpoint to keep; the judge's scores do. Training works as if no key existed, which is the situation RLAIF is meant for.
+
+**Lessons come first.** Code works out example solutions from the statements, without reading the answer key, and the student trains on them. This works because the puzzles have exact rules. A task like judging a summary would need lessons from a person or an AI.
 
 We use the key in two places only: to check the judge before training (on `dev`), and to measure true accuracy (on `test`). In a project with no key, a small set of hand-graded answers could do the first job.
 
@@ -188,8 +191,8 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 |---|---|---|---|
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
 | 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | ✅ Done: matched the key on 60 of 60 answers |
-| 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop | ✅ Done: 19% on 3-person puzzles |
-| 4 | RLAIF training over several sessions, saving checkpoints | Colab | Trial run passed; stage 1 is next (about 4 hours, $1.20) |
+| 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop | Done for the 1.5B model (19% on 3-person puzzles); the 3B model needs its own |
+| 4 | RLAIF training over several sessions, saving checkpoints | Colab | First stage 1 run stopped: it learned to answer "both knights". Now: switch to the 3B model, teach it with worked solutions written by code (free), then RLAIF. Next: the 3B "before" test and the lessons |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |
 | 6 | Charts, examples, README and video | Laptop | |
 
@@ -221,4 +224,4 @@ A nicely edited **conceptual** video: what RLAIF is, and how we used it for Knig
 
 ## 10. One-sentence summary
 
-> I'm training a 1.5B-parameter LLM on Knights & Knaves logic puzzles using RLAIF, with Claude as the judge and no answer key in training, then using a hidden key to measure how much it really learned to reason.
+> I'm training a 3B-parameter LLM on Knights & Knaves logic puzzles using RLAIF, with Claude as the judge and no answer key in training, then using a hidden key to measure how much it really learned to reason.

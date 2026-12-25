@@ -60,6 +60,21 @@ def test_budget_leaves_room_for_the_most_expensive_step():
     assert not train.can_afford_step(1.0 - step + 0.0001, 1.0)
 
 
+def test_notices_when_every_answer_is_the_same():
+    window = train.SHORTCUT_WINDOW
+    varied = ["knight/knave", "knave/knight", "knight/knight", None] * window
+    assert not train.found_shortcut(varied)
+    assert train.found_shortcut(varied + ["knight/knight"] * window)
+    assert not train.found_shortcut(["knight/knight"] * (window - 1))  # too few to tell
+    assert not train.found_shortcut([None] * window)  # unclear answers are not a shortcut
+
+
+def test_shortcut_check_remembers_earlier_sessions(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "judge_many", lambda client, pairs: [judgment(0.5) for _ in pairs])
+    call(train.JudgeReward(None, tmp_path / "log.jsonl"), [CLEAR, "no idea"])
+    assert train.JudgeReward(None, tmp_path / "log.jsonl").patterns == ["knight/knave", None]
+
+
 @pytest.fixture
 def tiny_run(tmp_path, monkeypatch):
     """Real GRPO training of a tiny random model on the CPU."""
@@ -115,3 +130,10 @@ def test_stops_at_the_budget_and_can_continue_from_an_adapter(tiny_run, tmp_path
     trainer, _, moved = tiny_run(steps=2, budget=100, output=tmp_path / "next", adapter=str(tmp_path / "run/final"))
     assert trainer.state.global_step == 2
     assert moved
+
+
+def test_training_stops_at_a_shortcut(tiny_run, monkeypatch):
+    monkeypatch.setattr(train, "answer_pattern", lambda text, names: "knight/knight")
+    monkeypatch.setattr(train, "SHORTCUT_WINDOW", train.CALLS_PER_STEP)
+    trainer, _, _ = tiny_run(steps=5, budget=100)
+    assert trainer.state.global_step == 1
