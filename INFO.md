@@ -192,7 +192,7 @@ Fully free alternative: swap the judge for a model with a free API tier (e.g. Ge
 | 1 | Puzzle generator, answer checker, tests | Laptop | ✅ Done |
 | 2 | Build the Claude judge; measure how often it's right and what it costs | Laptop | ✅ Done: matched the key on 60 of 60 answers |
 | 3 | Baseline: score the untrained student on the 420 test puzzles (the "before") | Laptop | Done for the 1.5B model (19% on 3-person puzzles); the 3B model needs its own |
-| 4 | RLAIF training over several sessions, saving checkpoints | Colab | First stage 1 run stopped: it learned to answer "both knights". Now: switch to the 3B model, teach it with worked solutions written by code (free), then RLAIF. Next: the 3B "before" test and the lessons |
+| 4 | RLAIF training over several sessions, saving checkpoints | Colab | First stage 1 run stopped: it learned to answer "both knights". Now: switch to the 3B model, teach it with worked solutions written by code (free), then RLAIF. Lessons done: 98% on 3-person practice puzzles. Now: RLAIF on pairs of the original Qwen's own right answers, where Claude scored one's logic higher |
 | 5 | Score the checkpoints with both the judge and the answer key | Colab | |
 | 6 | Charts, examples, README and video | Laptop | |
 

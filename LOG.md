@@ -446,3 +446,258 @@ Our remaining credit (about $4.40) pays for roughly 7,600 judge calls, so copyin
 **If the lessons work very well,** 2- and 3-person puzzles may leave little for RLAIF to improve. We'd then use it on bigger puzzles and keep an even bigger size for the final test.
 
 **New names:** the puzzles now use some new names. The logic of every puzzle is unchanged. The old set is in `results/puzzles_1.5b/`, because the 1.5B results refer to it. The Colab output of the failed run is saved in commit 4f9273b.
+
+---
+
+## 2026-12-24: 🎬 The official "before" for Qwen2.5-3B
+
+On the 420 test puzzles, untrained, on Colab (37 minutes, free):
+
+| | Accuracy | Random guessing | Clear answer |
+|---|---|---|---|
+| 2 people (20 puzzles, 5 tries each) | 48.0% ±10.4 | 25% | 97% |
+| **3 people (200 puzzles)** | **25.5% ±6.1** | 12.5% | 98% |
+| **4 people (200 puzzles)** | **17.5% ±5.3** | 6.25% | 99% |
+| All | 22.8% ±3.9 | | 99% |
+
+- **Format isn't the problem.** 99% of answers are clear and none were cut off, so nearly every miss is a wrong answer.
+- **The practice puzzles ran a bit high:** 36% on 50 three-person puzzles, against 25.5% here. The larger test is the number to trust.
+- The GPU briefly ran out of memory twice and recovered. All 500 answers were saved.
+
+**The lesson trial also worked:** 32 lessons, about 20 seconds a step, so the full 1,500 lessons twice should take about an hour.
+
+---
+
+## 2026-12-24: 🎬 The lessons worked
+
+After about an hour of free training on 1,500 code-written solutions, on the 100 practice puzzles:
+
+| | Before | After lessons |
+|---|---|---|
+| 2 people (10 puzzles, 5 tries each) | 44% ±23 | **100%** |
+| 3 people (50 puzzles) | 36% ±13 | **98% ±4** |
+| 4 people (40 puzzles), **never studied** | 20% ±13 | **52.5% ±16** |
+
+- **The method carried over to a bigger size.** Four people means 16 cases, and Qwen had only ever seen 8. None of these puzzles share their logic with a lesson.
+- **It isn't reliable there yet.** 12% of the 4-person answers were cut off. We still need to read the wrong ones to see why.
+- **Not the final result.** These are the practice puzzles. The official "after lessons" score comes from the 420 test puzzles.
+
+**What this means for RLAIF:** there's almost nothing left to improve on 2 and 3 people. Four people is the right place for it: Qwen gets about half right, so there are good and bad attempts to compare.
+
+---
+
+## 2026-12-24: 🎬 Where is RLAIF really worth using?
+
+**Not for getting these puzzles right.** Code writes perfect lessons and checks answers for free, so RLAIF would be the more expensive way to do the same job.
+
+**The best candidate is explaining a solution to a person.** The lessons made Qwen accurate but robotic: it lists every case. A good explanation has no single right version, so code can't grade it. Code can still check the final answer, which shows if Qwen starts writing nicer explanations that are wrong.
+
+**Question:** does Claude's feedback improve Qwen's explanations more than cheaper methods do?
+
+| Compare | What it tells us |
+|---|---|
+| Just asking for a clear explanation | Is there a problem to solve? |
+| Training on explanations Claude wrote, for the same money | Does feedback beat lessons? |
+| **RLAIF:** Claude compares Qwen's own explanations | The method being tested |
+| The same training on random preferences | Did Claude's judgment cause the gain? |
+
+RLAIF counts as useful only if it beats the first two. If it doesn't, that's the finding.
+
+**Step 1, free:** Qwen explains 20 puzzles (ten with 3 people, ten with 4) in three setups, twice each. It explains solutions it worked out itself after the lessons. This first check uses only puzzles it solved correctly, so a bad explanation means bad explaining; the final test will use every puzzle. A person then rates 40 pairs without seeing which setup wrote them.
+
+**We stop there if** plain asking is already good enough, or Qwen's two tries are nearly always equally good or bad, which leaves nothing to learn from. The ratings also become the test for Claude: it must agree on about 3 in 4 pairs before we pay for training.
+
+**Dropped before running it,** for the better idea below.
+
+---
+
+## 2026-12-24: 🎬 New RLAIF experiment: islands with a secret rule
+
+**Where it comes from:** [Machina Mirabilis](https://michaelhla.com/blog/machina-mirabilis.html), the post that inspired this project. Its author trained a model on text from before 1900, showed it experiments that old physics couldn't explain, and asked which assumption must be wrong. An AI judge scored the explanations. The author warns that the model probably learned to fool the judge a little.
+
+**Our version:** Qwen knows that knights tell the truth and knaves lie. Then the clues stop fitting:
+
+> Rosa is a knight and Kira is a knave.
+> - Rosa, on a sunny day, standing in a crowd, says: "Lemons are sour."
+> - Rosa, on a rainy day, standing alone, says: "The sun is dark."
+> - Kira, on a rainy day, standing alone, says: "Fish live in water."
+
+On rainy days, everyone swaps. Qwen has to notice, find the simplest rule that explains every clue, and predict what people will say next.
+
+**Why not a classic puzzle with a third type of person?** Qwen may have read about those. Here code picks the rule and the clues at random, so an island can't simply be remembered. We still can't say Qwen invents ideas nobody has had; we can test whether it works out a rule from evidence.
+
+**How we know it isn't just nice words:** a real discovery predicts what happens next, and code checks the predictions. Guessing gets all four right 6% of the time. Every island has exactly one simplest rule that fits, and a test proves it from the text alone.
+
+**The free check:** 20 islands, 4 tries each, for the original Qwen and the one trained on lessons. RLAIF needs islands where some attempts are right and some are wrong.
+
+**Colab paused us:** we hit the free GPU limit during the official "after lessons" test, after about 350 of 500 answers. The answers never appeared in Drive. The likely reason is that our script kept the file open for the whole run, and Drive may only upload a file once it is closed. The scripts now close it after every batch.
+
+## 2026-12-24: 🎬 Claude tried the islands and exposed unfair puzzles
+
+Before paying Claude to judge Qwen's attempts, we checked that Claude can find the secret rules itself. Claude Haiku 5.5 (the model we plan to use as the judge) got 20 islands on the user's normal Claude plan, so it used no API credit. It saw only the puzzle, with no tools and no answers.
+
+- **First try: 16 of 20.** We read all four misses. In each one, Claude's rule fit every clue. On one island every clue happened to be true, so "everyone tells the truth now" was a fair answer. Our puzzles never said what kinds of secret rules were possible.
+- **Fix:** the puzzle now says that one thing about the scene makes people switch, and that it affects only knights, only knaves, or everyone. The solver still has to find what it is and who it affects.
+- **Second try: 19 of 20**, with the same islands and the new wording.
+
+**What this doesn't show:** solving a puzzle isn't the same as judging someone else's reasoning. Right predictions also don't always mean the written rule is right: in the first try, one answer predicted everything correctly but wrote its rule backwards, and in the second, one gave a rule that was too narrow. This was one try per island.
+
+## 2026-12-24: 🎬 Qwen knows ice is cold, until a knave says it
+
+We ran the original Qwen2.5-3B on a Mac (free) to ask: does it know which clue sentences are true?
+
+| Who says the sentence | Judged correctly (one-word answers) |
+|---|---|
+| Nobody, just the sentence | 20 of 20 |
+| A knight | 18 of 20 |
+| A knave | 10 of 20: it called all 20 false, even "Ice is cold" |
+
+"Knaves lie" beats what it knows, although the prompt said the old rules had changed.
+
+**Then a quick try at easier islands:** one thing varies, no distraction, no hint about what kind of change to look for, and predictions about new people. It could think step by step.
+
+| Clues | All 4 predictions right | Just followed the old rules |
+|---|---|---|
+| Sentences such as "Ice is cold" | 1 of 15 | 6 of 15 |
+| "Says something true" | 1 of 15 | 12 of 15 |
+
+Guessing gets about 1 in 16. At least one of the two right answers came with a wrong rule. So the original Qwen shows no sign of finding these rules, and wrong facts aren't the only problem. This is a small test, and the lesson-trained Qwen hasn't been tried.
+
+**A mistake we caught:** the first version of this test showed the same island every time but graded it against 15 different answers. We threw out those scores, fixed it, and ran it again.
+
+## 2026-12-24: 🎬 A better prompt helps the original Qwen, not the lesson-trained one
+
+Same 15 easy islands, one try each, all on a Mac for free. Prompt A (the user's idea) says the surroundings can change how people behave, so don't assume the old rules. Prompt B adds a nudge: first decide whether each sentence is really true, then compare it with the old rules.
+
+| All 4 predictions right | Original Qwen | Lesson-trained Qwen |
+|---|---|---|
+| Prompt A | 2 of 15 | 2 of 15 |
+| Prompt B | 3 of 15 | 0 of 15 |
+
+Guessing gets about 1 in 16. If we also count final answers that left out the "Predictions:" label, the original gets 5 of 15 with prompt B, the trained one gets 3 with prompt A, and the other two scores don't change. We chose that looser count after seeing the answers, so it needs a fresh test.
+
+**What we read:** the original reasons through the clues but often runs out of room or never gives a clear final answer. The trained one often skips the reasoning or copies its lesson style ("Case 1... fits") where it makes no sense. With prompt B it wrote a correct rule for the beach island and still predicted wrongly.
+
+**Fact check for the trained model:** 20 of 20 alone, 18 of 20 from a knight, 13 of 20 from a knave (the original got 10).
+
+**Lean for now:** use the original Qwen for the islands. These are tiny tests, so the next one needs more islands.
+
+## 2026-12-25: 🎬 Just asking "what changed?" doesn't fix the lesson-trained Qwen
+
+The user's idea: drop the predictions and ask only for the reasoning. We gave the trained Qwen the same 15 easy islands and four short guiding questions, ending with "So what changed on the island?" Claude read all 30 answers against the real rules.
+
+| Clues | Named the right cause and who it affects |
+|---|---|
+| Sentences such as "Ice is cold" | 1 of 15 |
+| "Tells the truth" or "lies" | 0 of 15 |
+
+**What went wrong:** it misread the clues (wrong person, wrong weather), called normal behavior strange, repeated itself, or slipped back into listing cases, even though the prompt said not to. A few answers found the right cause but got who it affects wrong.
+
+**What it suggests:** wording alone won't fix this. We didn't try this prompt on the original Qwen, so we can't say how much of the problem comes from the lessons.
+
+## 2026-12-25: 🎬 "Reason like a person" is too hard for Qwen right now
+
+New idea for RLAIF: teach Qwen to explain a puzzle by finding the key clue instead of listing every case. RLAIF needs some good attempts to pick from, so we checked that first, for free on a Mac. Ten practice puzzles (4 with 2 people, 6 with 3), two tries each. The prompt banned case lists and showed one good example.
+
+| Setup | Final answer right |
+|---|---|
+| Trained Qwen solves it | 6 of 20 |
+| Trained Qwen is given the answer and explains it | 16 of 20 |
+| Original Qwen is given the answer and explains it | 14 of 20 |
+
+**The answer line hides bad logic.** Claude read all 60. Only a handful were sound, all on 2-person puzzles. None of the 36 explanations of 3-person puzzles held up. Several argued for one answer, then wrote the given one at the end: "Jack must also be a knight. Thus, the answer is: Tara=knave, Jack=knight."
+
+**Decision:** don't spend API credit on this. There are too few good attempts for Claude to pick.
+
+## 2026-12-25: 🎬 The lesson habit is too strong, even on 2-person puzzles
+
+The user suggested trying explanations on 2-person puzzles only. We gave the trained Qwen 10 of them with the answer included, 4 tries each, a new example, and the instruction not to list cases.
+
+**Almost every try listed cases anyway.** One or two started out sounding like a person ("If Ava were a knave... a knave cannot say something true, contradiction. So Ava is a knight"), then went back to cases. So there are almost no natural explanations for Claude to pick.
+
+**Lesson learned:** 1,500 worked solutions in one style made Qwen accurate, and also made that style very hard to turn off. RLAIF picks among things a model already does; it can't pick what never shows up.
+
+## 2026-12-25: 🎬 Back to the original pitch: right answers with bad logic
+
+The user went back to the first pitch for this project: "small models often guess right while writing contradictory reasoning, and the judge catches it." So code would check the answer, and Claude would check the reasoning. We tested whether the problem is real, for free on a Mac: the original Qwen2.5-3B, ten 2-person practice puzzles, 4 tries each, answers capped at 600 tokens.
+
+- Right answer: 9 of 40. Another 13 tries hit the length cap, so this isn't a fair accuracy score.
+- Claude read the 9 right ones. About 3 had logic that holds up, give or take a small slip. About 6 didn't.
+- Example: "Since both cases are consistent, we need to determine which one... The only consistent scenario is when both are knights."
+
+**The experiment this suggests:** train one copy of Qwen on its own right answers, and another on right answers whose reasoning Claude also approved. If the second one reasons better on new puzzles, that's what the AI feedback added.
+
+---
+
+## 2026-12-25: 🎬 How much good reasoning was in the first training run?
+
+We went back to the 840 saved answers from the first run (Qwen 1.5B, 2-person puzzles). Claude had already graded them, so this was free.
+
+- **214 of 840 answers were right. Only 5 of those 214 (2%) got 7 or more out of 10 for reasoning.** Most got 2 or 3.
+- All 5 good ones used the same kind of clue: "X and I are both knaves", one of the easiest, because a knight can never say it.
+- Before any training, the same model had 12 right answers out of 40, and none reached 7.
+- We read the 5 good ones and 6 of the low-scored ones. The grades looked fair.
+
+**What it means:** right answers with bad logic are very common, so there is a real problem for an AI judge to catch. But a filter can only keep good reasoning that exists, and the 1.5B model produced almost none. The 3B model looked better (about 3 of 9 right answers, by our own reading), but that is a tiny sample. Before building the filtering experiment, we need to count how many good answers the 3B model gives, and on how many kinds of puzzle.
+
+---
+
+## 2026-12-25: 🎬 The 3B model does give us good reasoning to learn from
+
+The original Qwen 3B tried 40 new two-person puzzles, 4 times each, on the Mac (free, about 20 minutes). We raised the length limit from 600 to 1,000 tokens, and nothing was cut off.
+
+- **73 of 160 tries were right (46%)**, spread over 28 of the 40 puzzles. This matches the official "before" score of 48%. The earlier 9 of 40 was low partly because answers were cut off.
+- We read one random right answer from each of those 28 puzzles. **About 10 had good logic (2 of them borderline) and about 18 didn't.** This is our own reading; Claude hasn't graded them yet.
+- 4 of the 10 good ones used the easy "X and I are both knaves" clue. The other 6 had different clues, so the good reasoning isn't limited to one trick.
+- A great example of a lucky answer (train-0160): "both scenarios are logically consistent, we should choose one based on the problem's typical solution format."
+- **Weak spot:** 14 of the 40 puzzles have the answer "both knaves", but only 3 of those 56 tries were right. Training on Qwen's right answers would show it few of these, so we'd have to balance the examples.
+
+**Next:** have Claude grade the 73 right answers and see whether it agrees with our reading.
+
+---
+
+## 2026-12-25: 🎬 Claude can spot lucky answers
+
+Claude Haiku graded the reasoning in all 73 right answers, using the judge's usual instructions. This ran on the normal Claude plan, so it used no API credit. We had saved our own ratings of 28 of them beforehand.
+
+Counting 7 out of 10 or more as good logic:
+
+| Our rating | Claude passed | Claude rejected |
+|---|---|---|
+| Good (10) | 5 | 5 |
+| Bad (18) | **0** | **18** |
+
+- **Claude never passed an answer we rated bad.** It was stricter than us on the good ones. In at least one case (0024) it caught a real slip we had let go; in another (0149) its complaint looks partly wrong.
+- **Overall, 18 of 73 right answers passed (25%).** So three quarters of Qwen's right answers would teach it shaky logic.
+- **Weak spot: variety.** Those 18 come from only 10 of the 40 puzzles, and 10 of the 18 use the easy "X and I are both knaves" clue.
+
+**Design choice for the comparison:** for every example Copy B studies, Copy A gets a random right answer to the *same puzzle*. Otherwise B would also be studying easier puzzles, and we couldn't tell what caused a difference.
+
+---
+
+## 2026-12-25: 🎬 1,200 tries: three out of four right answers have weak logic
+
+The original Qwen 3B tried all 300 two-person training puzzles 4 times each (free, on the Mac). Claude graded every right answer through the normal plan (no API credit).
+
+| | Count |
+|---|---|
+| Tries | 1,200 |
+| Right answers | 511 (43%) |
+| **Right, and Claude approved the logic (7/10 or more)** | **128 (25% of the right ones)** |
+
+- **Variety is better than in the first 40:** the 128 cover 83 puzzles, and 51 use the easy "X and I are both knaves" clue. But many puzzles are the same logic with different names: there are only 21 distinct logic patterns.
+- "Both knaves" is still Qwen's blind spot: 27 of 300 tries right on those puzzles.
+- We read 6 newly approved answers. All held up apart from small slips.
+- **A problem with the Copy A plan:** if A gets a random right answer to the same puzzle, about two thirds of its answers would be ones Claude also approves. A and B would study nearly the same thing, so we probably couldn't see a difference.
+
+---
+
+## 2026-12-25: 🎬 The RLAIF training is built: pairs, not single examples
+
+**How it works (DPO with AI feedback):** Qwen sees two of its own right answers to the same puzzle. Claude scored one's logic at least 2 points higher. Training makes that one a little more likely and the other a little less likely. Both answers are right, so an answer key couldn't choose between them.
+
+- `pairs.py` made **188 pairs** from 99 puzzles and 26 logic patterns, with at most 15 pairs per pattern.
+- `prefer.py` trains on them. A tiny test model learned to prefer the chosen answers.
+- **The Mac is too small for this training.** It ran out of memory, so training moves to Colab.
+- **Order:** train the RLAIF copy, then compare it with the original on new 2-person puzzles and on 3-person ones, which it never practices. Only if it improves do we train the coin-flip copy, to show that Claude's feedback was the reason.
+- **Watch for:** only 5 of the 188 pairs come from "both knaves" puzzles, already a blind spot. Winning answers are also about 7% shorter, so we should check that Qwen isn't just learning to write less.

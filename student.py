@@ -47,15 +47,15 @@ def load_student(adapter=None):
 
 
 @torch.inference_mode()
-def answer(model, tokenizer, rows):
-    """Answer a batch of puzzles with plain sampling. Returns (text, finished) pairs."""
+def answer(model, tokenizer, chats, max_new_tokens=MAX_NEW_TOKENS):
+    """Reply to a batch of chats with plain sampling. Returns (text, finished) pairs."""
     prompts = [
-        tokenizer.apply_chat_template(make_messages(row), tokenize=False, add_generation_prompt=True)
-        for row in rows
+        tokenizer.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
+        for chat in chats
     ]
     inputs = tokenizer(prompts, return_tensors="pt", padding=True).to(model.device)
     output = model.generate(
-        **inputs, max_new_tokens=MAX_NEW_TOKENS,
+        **inputs, max_new_tokens=max_new_tokens,
         do_sample=True, temperature=TEMPERATURE, top_p=1.0, top_k=0, repetition_penalty=1.0,
     )
     new_tokens = output[:, inputs["input_ids"].shape[1]:]
@@ -98,15 +98,15 @@ def main():
 
     model, tokenizer = load_student(args.adapter)
     start = time.time()
-    with args.output.open("a") as file:
-        for i in range(0, len(todo), args.batch_size):
-            batch = todo[i : i + args.batch_size]
-            torch.manual_seed(len(done) + i)
-            answers = answer(model, tokenizer, [row for _, row in batch])
+    for i in range(0, len(todo), args.batch_size):
+        batch = todo[i : i + args.batch_size]
+        torch.manual_seed(len(done) + i)
+        answers = answer(model, tokenizer, [make_messages(row) for _, row in batch])
+        # Close the file after every batch: Google Drive may not upload a file that stays open.
+        with args.output.open("a") as file:
             for (attempt_id, _), (text, finished) in zip(batch, answers):
                 file.write(json.dumps({"id": attempt_id, "answer": text, "finished": finished}) + "\n")
-            file.flush()
-            print(f"{i + len(batch)}/{len(todo)} answers, {time.time() - start:.0f}s", flush=True)
+        print(f"{i + len(batch)}/{len(todo)} answers, {time.time() - start:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
