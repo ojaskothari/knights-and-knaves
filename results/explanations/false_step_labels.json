@@ -1,0 +1,122 @@
+{
+ "train-1326": [
+  true,
+  false,
+  false,
+  true
+ ],
+ "train-0876": [
+  true,
+  false,
+  null,
+  false
+ ],
+ "train-0601": [
+  false,
+  true,
+  true,
+  true
+ ],
+ "train-0371": [
+  true,
+  false,
+  true,
+  false
+ ],
+ "train-1061": [
+  null,
+  false,
+  true,
+  true
+ ],
+ "train-0485": [
+  false,
+  true,
+  false,
+  false
+ ],
+ "train-1322": [
+  true,
+  true,
+  null,
+  true
+ ],
+ "train-0790": [
+  true,
+  false,
+  true,
+  false
+ ],
+ "train-0015": [
+  false,
+  null,
+  null,
+  true
+ ],
+ "train-1069": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "train-0833": [
+  true,
+  true,
+  null,
+  null
+ ],
+ "train-0496": [
+  false,
+  true,
+  false,
+  true
+ ],
+ "train-1024": [
+  true,
+  false,
+  true,
+  null
+ ],
+ "train-0537": [
+  true,
+  true,
+  null,
+  true
+ ],
+ "train-1180": [
+  true,
+  false,
+  true,
+  null
+ ],
+ "train-0475": [
+  true,
+  null,
+  true,
+  true
+ ],
+ "train-1006": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "train-1387": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "train-1097": [
+  false,
+  true,
+  null,
+  true
+ ],
+ "train-1274": [
+  true,
+  true,
+  true,
+  true
+ ]
+}

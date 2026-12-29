@@ -701,3 +701,106 @@ The original Qwen 3B tried all 300 two-person training puzzles 4 times each (fre
 - **The Mac is too small for this training.** It ran out of memory, so training moves to Colab.
 - **Order:** train the RLAIF copy, then compare it with the original on new 2-person puzzles and on 3-person ones, which it never practices. Only if it improves do we train the coin-flip copy, to show that Claude's feedback was the reason.
 - **Watch for:** only 5 of the 188 pairs come from "both knaves" puzzles, already a blind spot. Winning answers are also about 7% shorter, so we should check that Qwen isn't just learning to write less.
+
+---
+
+## 2026-12-26: The Colab trial works
+
+A 16-pair trial of the RLAIF training finished on Colab: 2 steps in 41 seconds, with no memory problem. The full run should be about 72 steps, or roughly 25 minutes.
+
+The trial only checks that training runs. The loss stayed at 0.6931 (a coin flip) because the first step has a learning rate of 0, so nothing had changed yet when step 2 was measured.
+
+---
+
+## 2026-12-26: 🎬 First RLAIF run: it learned Claude's taste, but not better logic
+
+The full run finished on Colab (72 steps). Late in round 1, Qwen favored the answer Claude scored higher on 74% of pairs it hadn't trained on yet. That didn't carry over to new puzzles.
+
+On the 100 practice puzzles (140 answers), with Claude grading every right answer on the normal plan:
+
+| | Before | After RLAIF |
+|---|---|---|
+| Right answers | 48 | 45 |
+| **Right with good logic (7/10 or more)** | **5** | **4** |
+| Average logic score of right answers | 4.4 | 4.3 |
+| Unreadable final answers | 4 | 9 |
+| Average length (characters) | 2,232 | 2,614 |
+
+- **No improvement.** The differences are small enough to be luck. This test could only have shown a big change.
+- **Qwen didn't learn to write less.** Its answers got longer. The unreadable ones we looked at were often typos such as "knav" and "knaven".
+- **A flaw in our pairs:** 76 of the 188 "winning" answers (40%) scored below 7 themselves. They only beat something worse, so we were often teaching "bad over worse".
+- We did not run the 420-puzzle test on this version.
+
+## 2026-12-28: 🎬 New direction: teach Qwen to explain, not solve
+
+An answer key can already teach solving. It can't say which explanation is clearest, so that is a better job for AI feedback. Qwen now reads a puzzle and its full solution and explains in 2-3 sentences why the answer is right.
+
+The plan follows Google's Reddit-summary study (arXiv 2309.00267). Its "direct" version, where the AI scores each summary during training, beat the original model 74% of the time (65% at equal length). The version with a separate scorer got 68% (59%) with the same small judge. Our main differences: far less practice, four explanations scored together, and Claude as the judge.
+
+**Step 1, no training.** 50 training puzzles, 4 explanations each, scored 1-10 twice by Claude Haiku 5.5 with the order reversed. No API credit used.
+
+- Average score 3.7 of 10. Claude found a false step in 98 of 200 explanations both times it checked, even though Qwen was given the solution.
+- Only 7 of 50 puzzles had an explanation averaging 7 or more.
+- 44 of 50 puzzles had a gap of at least 2 points between best and worst.
+- Scores moved by 1 point on average when the order changed (correlation 0.69). No position was clearly favored.
+- Claude misses some mistakes: an 8.5 explanation says all three people tell the truth, though one is a knave.
+- The lesson-trained Qwen did worse on the same 10 puzzles: 3.2 against 4.0. It slips back into listing cases.
+
+Still open: whether a person agrees with Claude's scores (30 blind pairs), and whether Qwen needs good examples first, as Google's model had.
+
+To fix before training: the filter for puzzles whose logic also appears in the tests removed nothing in this run.
+
+---
+
+## 2026-12-28: A stricter grading prompt catches more mistakes
+
+The new prompt makes Claude look for false steps first, gives it the facts of the answer, and caps any explanation with a false step at 3 out of 10. Same 200 explanations, each graded twice by Claude Haiku 5.5, on the Claude plan (no API credit).
+
+On 20 puzzles with hand labels (46 explanations with a false step, 22 clean, 12 unsure and left out):
+
+| | Old prompt | Strict prompt |
+|---|---|---|
+| False steps caught, per grading | 81 of 92 | 85 of 92 |
+| Clean ones wrongly flagged, per grading | 1 of 44 | 4 of 44 |
+
+On all 200:
+
+| | Old prompt | Strict prompt |
+|---|---|---|
+| Average score | 3.7 | 2.6 |
+| Agreement between repeats (correlation) | 0.69 | 0.78 |
+| False step found both times | 98 | 116 |
+| Puzzles with an explanation averaging 7+ | 7 of 50 | 1 of 50 |
+| Puzzles with a best-worst gap of 2+ | 44 of 50 | 39 of 50 |
+
+- **It is better, not perfect.** The explanation that wrongly says all three people tell the truth had scored 8 and 9. The strict prompt gave it 2 once and 8 once, so one grading can still miss it. We also saw one false step it missed both times.
+- **Qwen is the bigger problem.** At least 116 of 200 explanations look wrong, and almost none are good. RLAIF would mostly be choosing between bad ones.
+- We don't have a record of who made the labels, so they need a spot check before we quote these numbers in the video.
+
+---
+
+## 2026-12-28: 🎬 The first 10 example explanations
+
+Before RLAIF, Qwen will study good explanations, as Google's summary model did. The first 10 are in `results/examples/write_these.md`.
+
+- **Who wrote them:** Ojas, with help from an AI that isn't Claude. The video should not call them human-written.
+- **Claude checked the logic in the chat.** Two needed fixing. One said a knave's statement "cannot be true" when it was true, the same kind of slip Qwen makes. The other skipped a step. Claude suggested wording for one sentence in #6.
+- **New length rule:** at most 75 words, with no sentence limit. Qwen's instructions must change to match (they said 2-3 sentences and 60 words).
+- **Overlap filter rebuilt:** `results/examples/pick.py` compares puzzles by truth table. It leaves 1,055 three-person puzzles, plus 300 two-person ones that it doesn't filter.
+
+Next: 40 more, in `results/examples/write_these_2.md`.
+
+**Update, same day:** 20 of 50 examples are done. All of puzzles 1-10 in the second file were rewritten and pass the logic check. The (true)/(false) labels were removed from puzzles 11-40 there, so the reasoning has to come from the statements.
+
+**Update, same day:** all 50 examples are written. Claude read through the logic of the 40 in the second file and found no false steps. #13 was over the 75-word limit, so Ojas shortened it. Claude reworded one loose sentence each in #23 and #27, with Ojas's OK.
+
+---
+
+## 2026-12-28: The script for training on the 50 examples
+
+`explain.py` trains Qwen on the 50 examples and makes it explain the 50 step 1 puzzles (4 tries each) before and after. None of those puzzles are in the examples. The Colab cells are in section 8 of the notebook. It has only been tested on a tiny random model, not on the real Qwen yet.
+
+- The prompt now allows 75 words instead of 2-3 sentences and 60 words, so step 1's scores are not the "before". Qwen has to write a new one.
+- `grade_strict.py` can now grade any file from `explain.py`, on the Claude plan.
+- For scale, Google's summary model studied about 117,000 examples (arXiv 2309.00267). We expect 50 to help the style more than the logic.
+- Our own cutoff: under 60 of 200 explanations with a false step means go on to the RLAIF trial. A small drop means more examples. No drop means trying two-person puzzles.
