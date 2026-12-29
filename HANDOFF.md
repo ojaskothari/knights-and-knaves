@@ -2,6 +2,14 @@
 
 Written 2026-12-28 so a new chat can continue. Read this first, then the last three entries of `LOG.md`. `INFO.md` and `notebook.ipynb` still describe the old plan.
 
+## New direction, 2026-12-29 (overrides the explanation plan below)
+
+Ojas's idea: use RLAIF on the **lesson-trained Qwen** (`~/Downloads/final`) for 4-person puzzles. It got 21 of 40 right because it stops after 8 of the 16 cases and then makes up an answer; its logic is fine. The explanation task is paused, since 50 examples made it worse.
+
+- Done: Claude judges these answers well without the key (`results/judge_4_people/`), the judge prompt is fixed, and 400 new puzzles are in `data/train_4.jsonl`.
+- Next: the "before" score on the test puzzles (Colab), then a tiny GRPO trial with `train.py`. It still needs an option to load `train_4.jsonl`. Rough cost is $0.001 per grade, about $1.30 for 75 steps. Not approved yet.
+- Fair comparison: also train a version on a few 4-person lessons, which may fix the habit more cheaply.
+
 ## Goal
 
 Show the effect of RLAIF on a small model (Qwen2.5-3B-Instruct) using Knights & Knaves puzzles, then make a conceptual video about it.
@@ -53,7 +61,7 @@ The 98% may be partly familiar logic: 135 three-person logic patterns in dev/tes
 
 1. Get the user's 30 picks and compare them with the key. Target: at least 70% agreement, not counting ties, and most pairs not ties.
 2. **Done 2026-12-28:** stricter grading prompt (`scripts/grade_strict.py`, scores in `step1_scores_strict.jsonl`). It caught 85 of 92 labelled false steps against 81 before, and repeats agree more (0.78 against 0.69). One grading can still miss an error. Only 1 of 50 puzzles now has an explanation averaging 7+. See the last `LOG.md` entry. Who made `false_step_labels.json` is not recorded.
-3. **Script ready, not run yet:** `explain.py` and notebook section 8 (needs a push first, because Colab clones the repo). Grade with `scripts/grade_strict.py all <file>`. Background: **written, not trained on yet:** 50 example explanations, written by the user with help from an AI that isn't Claude (never call them human-written). 10 are in `results/examples/write_these.md` and 40 in `write_these_2.md`; Claude checked the logic of all of them. Limit: 75 words, no sentence limit, and Qwen's prompt must be changed to match. Then train Qwen on them and rerun the step 1 check. Fifty may fix the style but not the false logic. If scores don't clearly rise, rethink the task before spending credit.
+3. **Run 2026-12-28, and it made the logic worse:** false steps found both times went from 122 to 179 of 200, and the average score from 2.6 to 1.9 (`explain_before*.jsonl`, `explain_after*.jsonl`). Do not start RLAIF from this model. The next step is undecided; see the last `LOG.md` entry. How it was run: `explain.py` and notebook section 8 (needs a push first, because Colab clones the repo). Grade with `scripts/grade_strict.py all <file>`. Background: **written, not trained on yet:** 50 example explanations, written by the user with help from an AI that isn't Claude (never call them human-written). 10 are in `results/examples/write_these.md` and 40 in `write_these_2.md`; Claude checked the logic of all of them. Limit: 75 words, no sentence limit, and Qwen's prompt must be changed to match. Then train Qwen on them and rerun the step 1 check. Fifty may fix the style but not the false logic. If scores don't clearly rise, rethink the task before spending credit.
 4. The overlap filter is rebuilt (`logic()` in `results/examples/pick.py`; it doesn't filter two-person puzzles). Use it to choose about 1,000 training puzzles.
 5. Tiny Colab trial of GRPO with Claude scoring, to measure speed, memory and real API cost. Nothing for this is written yet.
 6. Main training: about 1,000 puzzles, 4 explanations each, two passes (8,000 explanations). Compare with the pre-RLAIF model along the way and stop if it isn't winning.

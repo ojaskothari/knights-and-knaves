@@ -804,3 +804,59 @@ Next: 40 more, in `results/examples/write_these_2.md`.
 - `grade_strict.py` can now grade any file from `explain.py`, on the Claude plan.
 - For scale, Google's summary model studied about 117,000 examples (arXiv 2309.00267). We expect 50 to help the style more than the logic.
 - Our own cutoff: under 60 of 200 explanations with a false step means go on to the RLAIF trial. A small drop means more examples. No drop means trying two-person puzzles.
+
+---
+
+## 2026-12-28: 🎬 The 50 examples changed Qwen's style but made its logic worse
+
+Qwen trained on the 50 examples on Colab, then explained the same 50 unseen puzzles as before, 4 times each. Claude Haiku 5.5 graded everything twice with the strict prompt, on the Claude plan.
+
+| | Before | After |
+|---|---|---|
+| Typical length (median words) | 90 | 57 |
+| Over 75 words | 132 of 200 | 22 of 200 |
+| False step found both times | 122 of 200 | 179 of 200 |
+| Same, two-person puzzles only | 17 of 40 | 33 of 40 |
+| Average score | 2.6 | 1.9 |
+| Explanations averaging 7+ | 1 | 7 |
+
+- The score drop is bigger than chance: 0.63 points, 95% range 0.35 to 0.90 over the 50 puzzles.
+- Qwen copied the "suppose the opposite" format without the logic. Example: "Suppose Kobe is a knave. His statement that at least one of him and Leo is a knight would then be false, making Leo a knight." It would make Leo a knave.
+- Part of the rise may be that Qwen now makes specific claims, which can be wrong, where before it was often vague. We haven't measured that.
+- Two-person puzzles got worse too, so switching to them is not a fix by itself, as we had planned.
+- RLAIF should not start from this model. Only 5 of 50 puzzles have an explanation averaging 7+.
+
+---
+
+## 2026-12-29: 🎬 Why the lesson-trained Qwen misses 4-person puzzles: it stops at 8 cases
+
+Idea from Ojas: go back to the lesson-trained Qwen and use RLAIF on 4-person puzzles, where it got 21 of 40 right. First we read those 40 practice answers with code (`results/3b_dev_after_lessons.jsonl`).
+
+- **Its logic is nearly perfect:** 804 of 805 readable true/false checks were right.
+- **It doesn't check enough cases.** A 4-person puzzle has 16. The lessons had at most 3 people, so 8 cases, and 25 of the 40 answers list exactly 8.
+- **So it depends on where the answer is.** Right on 17 of 20 puzzles when the real answer is in the first 8 cases, and 4 of 20 when it is in the last 8.
+- **Then it makes something up.** In 12 of the 14 wrong answers, no case it checked had worked, but it still wrote something like "Only case 1 works."
+- The other 5 misses were cut off because it kept repeating cases.
+
+This is a habit Claude could spot without an answer key. A few 4-person lessons would probably fix it too, so that is the fair comparison for RLAIF.
+
+**Can Claude catch this without the key? Yes.** Claude Haiku 5.5 graded the 40 answers twice each with the unchanged training prompt, on the Claude plan (`results/judge_4_people/`).
+
+- Its own solution was right 80 of 80 times, and its right/wrong verdict matched the key 80 of 80 times.
+- Average reward: 0.69 for right answers, 0.09 for wrong ones, 0.07 for cut-off ones. No wrong answer beat a right one. Repeat scores differed by 0.05 on average.
+- **Its explanations are less reliable.** In roughly 9 of the 19 bad answers, it blamed Qwen for misquoting a statement. Qwen was really listing the facts of that case, as the lessons taught it. This makes the reasoning score noisy and needs a prompt fix before training.
+
+**The judge prompt is fixed.** Claude now knows that "Bo is a knight and Cy is a knave" describes the case being tested. Same 40 answers, two gradings each:
+
+| | Old prompt | Final prompt |
+|---|---|---|
+| Main complaint is about Qwen's wording (counted by keyword) | 42 of 80 | 9 of 80 |
+| Verdict matches the key | 80 of 80 | 80 of 80 |
+| Reasoning score, right answers that stop at 8 cases | 5.3 | 5.9 |
+| Same, right answers that go past 8 (only 5 answers) | 6.4 | 7.2 |
+
+A milder first fix only got the complaints down to 30, so it was made stronger. On 40 answers from the original Qwen, the verdict matched our checker 38 times. In the other two, Claude accepted answers our checker can't count: one had the typo "knigh", and one changed its answer several times.
+
+**New training puzzles:** `make_train_4.py` wrote 400 four-person puzzles to `data/train_4.jsonl`. None has the same logic as a dev or test puzzle, compared by truth table. The real answer is in the first 8 cases for 207 of 400, so stopping early works only about half the time. The most common answer covers 34 of 400.
+
+Next: the "before" score on the 200 four-person test puzzles.
