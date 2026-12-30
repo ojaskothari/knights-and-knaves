@@ -860,3 +860,32 @@ A milder first fix only got the complaints down to 30, so it was made stronger. 
 **New training puzzles:** `make_train_4.py` wrote 400 four-person puzzles to `data/train_4.jsonl`. None has the same logic as a dev or test puzzle, compared by truth table. The real answer is in the first 8 cases for 207 of 400, so stopping early works only about half the time. The most common answer covers 34 of 400.
 
 Next: the "before" score on the 200 four-person test puzzles.
+
+---
+
+## 2026-12-30: 🎬 The "before" score on 4-person puzzles: 61.5%
+
+The lesson-trained Qwen (`final`) answered all 200 four-person test puzzles on Colab, one try each. Answers are in `results/test_4_before.jsonl`.
+
+- **123 of 200 right: 61.5% ±6.8.** The 40 practice puzzles gave 52.5% ±15.7, so the two agree within their margins.
+- **The 8-case habit is confirmed on five times more puzzles.** 141 of 200 answers list exactly 8 cases out of 16.
+
+| Where the real answer is | Right |
+|---|---|
+| First 8 cases | 90 of 97 |
+| Last 8 cases | 33 of 103 |
+
+- Its logic is still nearly perfect: 3,763 of 3,777 true/false checks were right.
+- Of the 77 misses, 69 never checked the real answer's case. In 66, no case had worked and it made up an answer anyway. 5 were cut off, 5 found the right case but wrote something else, and 1 was a logic slip.
+
+So the number to watch after RLAIF is the last-8 row, not only the total.
+
+**The RLAIF trial is built, but not run yet.** No API credit was spent.
+
+- `train.py` can now train on `data/train_4.jsonl`, starting from the lesson-trained Qwen. It stops with a clear message if the puzzle file or adapter is wrong, before Claude is called.
+- It learns from one answer at a time instead of four. The math is the same, but it needs less GPU memory, which matters because 4-person answers are long.
+- `progress.py` now shows how many different cases Qwen checks. Repeated cases don't count. This shows whether the habit is changing without using the answer key.
+- A full 16-case solution fits the length limit for 395 of the 400 training puzzles.
+- All 121 tests pass, including real training steps on a tiny random model. The real Qwen on a T4 is still untested.
+
+Next: the 5-step trial in notebook section 10. Expected cost is about $0.09, with a $0.20 limit. It will show the real speed, memory use and cost before a full run.

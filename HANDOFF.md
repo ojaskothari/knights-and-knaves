@@ -7,7 +7,8 @@ Written 2026-12-28 so a new chat can continue. Read this first, then the last th
 Ojas's idea: use RLAIF on the **lesson-trained Qwen** (`~/Downloads/final`) for 4-person puzzles. It got 21 of 40 right because it stops after 8 of the 16 cases and then makes up an answer; its logic is fine. The explanation task is paused, since 50 examples made it worse.
 
 - Done: Claude judges these answers well without the key (`results/judge_4_people/`), the judge prompt is fixed, and 400 new puzzles are in `data/train_4.jsonl`.
-- Next: the "before" score on the test puzzles (Colab), then a tiny GRPO trial with `train.py`. It still needs an option to load `train_4.jsonl`. Rough cost is $0.001 per grade, about $1.30 for 75 steps. Not approved yet.
+- Done 2026-12-30: the "before" score is 123 of 200 (61.5% ±6.8), in `results/test_4_before.jsonl`. Right on 90 of 97 when the real answer is in the first 8 cases, 33 of 103 when it is in the last 8.
+- Built 2026-12-30: the GRPO trial (`train.py --puzzles`, notebook section 10). Next: Ojas runs it on Colab. 5 steps, about $0.09 expected, $0.20 limit. The full run (rough estimate $1.30 for 75 steps) is not approved yet; set its cost from the trial.
 - Fair comparison: also train a version on a few 4-person lessons, which may fix the habit more cheaply.
 
 ## Goal

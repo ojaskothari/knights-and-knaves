@@ -1,6 +1,6 @@
 import pytest
 
-from progress import summarize
+from progress import cases_checked, summarize
 
 
 def attempt(step, score, right, reasoning):
@@ -20,3 +20,9 @@ def test_averages_each_block_and_leaves_out_failed_calls():
     assert first["failed"] == 1
     assert first["favorite"] == "67% knight/knave"
     assert second["score"] == 1.0
+
+
+def test_counts_different_cases_only():
+    answer = "Case 1: Ava=knight, Ben=knight\n- x\n\nCase 2: Ava=knight, Ben=knave\n\nCase 3: Ava=knight, Ben=knave\n\nOnly case 1 works."
+    assert cases_checked(answer) == 2
+    assert cases_checked("Answer: Ava=knight, Ben=knave") == 0

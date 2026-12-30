@@ -33,6 +33,24 @@ def test_puzzles_are_loaded_without_the_answer_key():
     assert all(set(row) == {"id", "puzzle", "names", "n_people"} for row in rows)
 
 
+def test_four_person_puzzles_load_without_the_answer_key():
+    rows = train.load_puzzles([4], "data/train_4.jsonl")
+    assert len(rows) == 400
+    assert all(set(row) == {"id", "puzzle", "names", "n_people"} for row in rows)
+
+
+@pytest.mark.parametrize("extra, message", [
+    ([], "No puzzles with"),  # the default is 2 people, and this file has none
+    (["--people", "4", "--adapter", "missing"], "No adapter_config.json"),
+])
+def test_setup_mistakes_stop_before_anything_is_spent(tmp_path, monkeypatch, extra, message):
+    monkeypatch.setattr(train, "make_client", lambda: pytest.fail("reached the paid part"))
+    command = ["train.py", "--output", str(tmp_path / "run"), "--steps", "1", "--budget", "1"]
+    monkeypatch.setattr("sys.argv", command + ["--puzzles", "data/train_4.jsonl"] + extra)
+    with pytest.raises(SystemExit, match=message):
+        train.main()
+
+
 def test_reward_is_the_score_plus_a_clear_answer_bonus(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "judge_many", lambda client, pairs: [judgment(0.5), judgment(0.1), judgment(None)])
     reward = train.JudgeReward(None, tmp_path / "log.jsonl")
@@ -91,13 +109,13 @@ def tiny_run(tmp_path, monkeypatch):
 
     monkeypatch.setattr(train, "judge_many", fake_judge_many)
 
-    def run(steps, budget, output=tmp_path / "run", adapter=None, resume=None):
+    def run(steps, budget, output=tmp_path / "run", adapter=None, resume=None, rows=None):
         output.mkdir(exist_ok=True)
         model = Qwen2ForCausalLM(Qwen2Config(vocab_size=len(tokenizer), **sizes))
         reward = train.JudgeReward(None, output / "attempts.jsonl")
         args = Namespace(output=output, steps=steps, budget=budget, adapter=adapter, learning_rate=1e-3)
         trainer = train.make_trainer(
-            model, tokenizer, train.load_puzzles([2])[:8], reward, args,
+            model, tokenizer, rows or train.load_puzzles([2])[:8], reward, args,
             use_cpu=True, bf16=False, max_completion_length=8, save_steps=1,
         )
         lora = {k: v.detach().clone() for k, v in trainer.model.named_parameters() if v.requires_grad}
@@ -137,3 +155,14 @@ def test_training_stops_at_a_shortcut(tiny_run, monkeypatch):
     monkeypatch.setattr(train, "SHORTCUT_WINDOW", train.CALLS_PER_STEP)
     trainer, _, _ = tiny_run(steps=5, budget=100)
     assert trainer.state.global_step == 1
+
+
+def test_each_step_judges_four_attempts_at_each_of_four_puzzles(tiny_run, tmp_path):
+    rows = train.load_puzzles([4], "data/train_4.jsonl")[:8]
+    trainer, _, _ = tiny_run(steps=2, budget=100, rows=rows)
+    assert trainer.state.global_step == 2
+    attempts = [json.loads(line) for line in (tmp_path / "run/attempts.jsonl").read_text().splitlines()]
+    for step in (0, 1):
+        ids = [a["id"] for a in attempts if a["step"] == step]
+        assert len(ids) == 16
+        assert all(ids.count(i) == 4 for i in ids)

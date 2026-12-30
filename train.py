@@ -8,6 +8,11 @@ puzzles, start a new run from the trained adapter:
 
     python train.py --output grpo-stage2 --people 2 3 --adapter grpo-stage1/final ...
 
+For 4-person puzzles, starting from the lesson-trained Qwen:
+
+    python train.py --output rlaif4-trial --puzzles data/train_4.jsonl --people 4 \\
+        --adapter lessons-final --steps 5 --budget 0.20
+
 The answer key is dropped when the puzzles are loaded, so it can't affect training.
 """
 
@@ -134,9 +139,10 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
         output_dir=str(args.output),
         max_steps=args.steps,
         num_generations=ATTEMPTS_PER_PUZZLE,
-        # One puzzle at a time, four per update, to fit in a T4's memory.
-        per_device_train_batch_size=ATTEMPTS_PER_PUZZLE,
-        gradient_accumulation_steps=PUZZLES_PER_STEP,
+        # All 16 attempts are written and judged together, but learned from one at a
+        # time: 4-person answers are long, and a T4 has little memory to spare.
+        per_device_train_batch_size=1,
+        gradient_accumulation_steps=CALLS_PER_STEP,
         max_completion_length=MAX_NEW_TOKENS,
         temperature=TEMPERATURE,
         learning_rate=args.learning_rate,
@@ -173,12 +179,19 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True, help="where to save checkpoints")
+    parser.add_argument("--puzzles", type=Path, default=PUZZLES, help="the puzzle file to train on")
     parser.add_argument("--people", type=int, nargs="+", default=[2], help="puzzle sizes to train on")
     parser.add_argument("--steps", type=int, required=True)
     parser.add_argument("--budget", type=float, required=True, help="most to spend on this run, in dollars")
     parser.add_argument("--adapter", help="continue from a trained adapter")
     parser.add_argument("--learning-rate", type=float, default=3e-5)
     args = parser.parse_args()
+
+    puzzles = load_puzzles(args.people, args.puzzles)
+    if not puzzles:
+        raise SystemExit(f"No puzzles with {args.people} people in {args.puzzles}.")
+    if args.adapter and not (Path(args.adapter) / "adapter_config.json").exists():
+        raise SystemExit(f"No adapter_config.json in {args.adapter}.")
 
     # A T4 only just fits this. Less wasted GPU memory makes a crash less likely.
     # Must be set before torch loads. Older versions of torch use the second name.
@@ -195,7 +208,7 @@ def main():
         raise SystemExit(f"${reward.spent:.3f} already spent: not enough of ${args.budget:.2f} left for a step.")
     model, tokenizer = load_student()
     model.train()
-    trainer = make_trainer(model, tokenizer, load_puzzles(args.people), reward, args)
+    trainer = make_trainer(model, tokenizer, puzzles, reward, args)
     trainer.train(resume_from_checkpoint=get_last_checkpoint(str(args.output)))
     trainer.save_model(str(args.output / "final"))
     print(f"Done. Spent ${reward.spent:.3f}. Adapter saved to {args.output / 'final'}")
