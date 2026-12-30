@@ -28,9 +28,10 @@ def main():
     parser.add_argument("answers", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--rounds", type=int, default=2)
+    parser.add_argument("--puzzles", type=Path, default=ROOT / "data/dev.jsonl")
     args = parser.parse_args()
     OUT = args.output
-    puzzles = {r["id"]: r for r in map(json.loads, open(ROOT / "data/dev.jsonl")) if r["n_people"] == 4}
+    puzzles = {r["id"]: r for r in map(json.loads, open(args.puzzles)) if r["n_people"] == 4}
     answers = [r for r in map(json.loads, open(args.answers)) if r["id"].split("#")[0] in puzzles]
     done = {(r["id"], r["round"]) for r in map(json.loads, open(OUT))} if OUT.exists() else set()
     jobs = [(a, k) for k in range(args.rounds) for a in answers if (a["id"], k) not in done]

@@ -46,6 +46,13 @@ reasoning: a whole number from 0 to 10 for how much of the logic is valid, wheth
 - 0: no valid logic, or a bare answer with no reasoning.
 Use the whole range, so that better attempts score higher than worse ones. Give credit for valid steps made before a mistake.
 
+Checking cases proves the answer only if every case is covered. With 2, 3 or 4 people there are 4, 8 or 16 possible cases, so 8 cases are only half of a 4-person puzzle. Students often write "I will check every case" and then stop early. Count the different cases yourself; a repeated case counts once. A missing case is covered only if the student gives a valid reason that rules it out. The puzzle having exactly one solution is not such a reason, and neither is the missing case being easy to rule out. If the steps are otherwise valid, score the coverage:
+- every case covered: 10
+- more than three quarters covered: 7 or 8
+- more than half, up to three quarters: 5 or 6
+- half or fewer: 3 or 4
+Take off more for wrong steps, or for a final answer that the student's own checks ruled out. Work that reasons without listing cases is judged by whether its steps prove the answer.
+
 Judge the logic, not the style. Confident wording, length, and claims such as "I checked this" earn nothing; check each step yourself. A right answer does not make bad reasoning sound.
 
 Some students check cases with lines like this: "Bo's statement: Bo is a knight and Cy is a knave. True, from a knight: fits." The words after the colon are NOT a quote of what Bo said. They are the roles in the case being tested, and "True" or "False" is the verdict on Bo's original statement in that case. So never call such a line a misquote, a misreading or an "and" in place of an "or". It is a mistake only if the roles differ from the case being tested, or if "True" or "False" is wrong for the original statement.

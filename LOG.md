@@ -889,3 +889,38 @@ So the number to watch after RLAIF is the last-8 row, not only the total.
 - All 121 tests pass, including real training steps on a tiny random model. The real Qwen on a T4 is still untested.
 
 Next: the 5-step trial in notebook section 10. Expected cost is about $0.09, with a $0.20 limit. It will show the real speed, memory use and cost before a full run.
+
+**The trial ran on Colab: 5 steps, 80 answers graded, no crash.**
+
+| | Trial | 75 steps at the same rate |
+|---|---|---|
+| Cost | $0.077 | about $1.16 |
+| Time | 18 minutes (about 3.6 per step) | about 4.4 hours |
+
+- 4 of the 80 answers hit the length limit.
+- The average reward per step was 0.68, 0.82, 0.96, 0.66 and 0.99. That is not a trend: each step uses different puzzles, and the learning rate was still warming up.
+- A full run is long for a free Colab session, so its checkpoints have to be saved somewhere that survives a disconnect.
+
+Next: read `attempts.jsonl` to see whether attempts at the same puzzle differ enough for Qwen to learn from.
+
+**🎬 The teacher was rewarding the bad habit.** The trial's 80 answers (`results/rlaif4_trial/attempts.jsonl`) showed that Claude judged right or wrong correctly 80 out of 80 times, without the key. But its reasoning scores were noisy. It gave the same text 4, 5, 5 and 10, and sometimes wrote that Qwen "checked all 8 role assignments" when 4 people have 16.
+
+The judge prompt in `judge.py` now says how many cases there are and scores how many were covered. The same 80 answers were regraded on the Claude plan, at no API cost (`verdicts_new_prompt.jsonl`):
+
+| | Old prompt | New prompt |
+|---|---|---|
+| Right or wrong judged correctly | 80 of 80 | 80 of 80 |
+| Average reasoning score, right answer with 8 cases or fewer | 7.6 | 4.0 |
+| Average reasoning score, right answer with 13 to 15 cases | 7.9 | 7.4 |
+| Right but incomplete answers scored 9 or 10 | 26 of 58 | 1 of 58 |
+| Identical texts given different scores | 16 of 21 | 5 of 21 |
+
+Twelve complete 16-case solutions written by code scored 10 eleven times and 9 once. The prompt was written after seeing these 80 answers, so new answers are the fairer test.
+
+**Remaining problem: Qwen's attempts are too alike.** GRPO learns by comparing attempts at the same puzzle. For 8 of the 20 puzzles, all four attempts were the same text. With the new scores, only 9 of 20 puzzles have a reward gap above 0.1, and only 6 mix short (8 cases or fewer) and longer attempts. A full run now would probably learn slowly.
+
+Next: a free Colab check, with no Claude calls, of whether a higher temperature gives more varied attempts without breaking the logic.
+
+**The temperature check is built (`variety.py`, notebook section 11).** Qwen answers 24 training puzzles, four times each at temperatures 0.7, 0.85 and 1.0: 288 answers, no Claude calls. The report shows how often attempts differ in a way that can teach something, and whether the logic holds up.
+
+The trial's answers, at 0.7, are the first reading: all four attempts identical for 40% of puzzles, something to compare for 45%, and 99.5% of the steps right. All 125 tests pass. The check itself still has to run on Colab.

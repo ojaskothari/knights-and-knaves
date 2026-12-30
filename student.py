@@ -47,7 +47,7 @@ def load_student(adapter=None):
 
 
 @torch.inference_mode()
-def answer(model, tokenizer, chats, max_new_tokens=MAX_NEW_TOKENS):
+def answer(model, tokenizer, chats, max_new_tokens=MAX_NEW_TOKENS, temperature=TEMPERATURE):
     """Reply to a batch of chats with plain sampling. Returns (text, finished) pairs."""
     prompts = [
         tokenizer.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
@@ -56,7 +56,7 @@ def answer(model, tokenizer, chats, max_new_tokens=MAX_NEW_TOKENS):
     inputs = tokenizer(prompts, return_tensors="pt", padding=True).to(model.device)
     output = model.generate(
         **inputs, max_new_tokens=max_new_tokens,
-        do_sample=True, temperature=TEMPERATURE, top_p=1.0, top_k=0, repetition_penalty=1.0,
+        do_sample=True, temperature=temperature, top_p=1.0, top_k=0, repetition_penalty=1.0,
     )
     new_tokens = output[:, inputs["input_ids"].shape[1]:]
     end = tokenizer.convert_tokens_to_ids("<|im_end|>")
