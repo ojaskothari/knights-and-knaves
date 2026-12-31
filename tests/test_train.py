@@ -109,11 +109,12 @@ def tiny_run(tmp_path, monkeypatch):
 
     monkeypatch.setattr(train, "judge_many", fake_judge_many)
 
-    def run(steps, budget, output=tmp_path / "run", adapter=None, resume=None, rows=None):
+    def run(steps, budget, output=tmp_path / "run", adapter=None, resume=None, rows=None, pause_at=None):
         output.mkdir(exist_ok=True)
         model = Qwen2ForCausalLM(Qwen2Config(vocab_size=len(tokenizer), **sizes))
         reward = train.JudgeReward(None, output / "attempts.jsonl")
-        args = Namespace(output=output, steps=steps, budget=budget, adapter=adapter, learning_rate=1e-3)
+        args = Namespace(output=output, steps=steps, budget=budget, adapter=adapter, learning_rate=1e-3,
+                         temperature=1.0, pause_at=pause_at)
         trainer = train.make_trainer(
             model, tokenizer, rows or train.load_puzzles([2])[:8], reward, args,
             use_cpu=True, bf16=False, max_completion_length=8, save_steps=1,
@@ -166,3 +167,20 @@ def test_each_step_judges_four_attempts_at_each_of_four_puzzles(tiny_run, tmp_pa
         ids = [a["id"] for a in attempts if a["step"] == step]
         assert len(ids) == 16
         assert all(ids.count(i) == 4 for i in ids)
+
+
+def test_pauses_for_a_check_then_continues(tiny_run, tmp_path):
+    trainer, first, _ = tiny_run(steps=4, budget=100, pause_at=2)
+    assert trainer.state.global_step == 2
+    trainer, second, _ = tiny_run(steps=4, budget=100, resume=str(tmp_path / "run/checkpoint-2"))
+    assert trainer.state.global_step == 4
+    assert second.spent == pytest.approx(2 * first.spent)  # no step was paid for twice
+
+
+def test_a_finished_part_is_not_paid_for_again(tmp_path, monkeypatch):
+    (tmp_path / "run/checkpoint-25").mkdir(parents=True)
+    monkeypatch.setattr(train, "make_client", lambda: pytest.fail("reached the paid part"))
+    monkeypatch.setattr("sys.argv", ["train.py", "--output", str(tmp_path / "run"), "--steps", "75",
+                                     "--budget", "1", "--pause-at", "25"])
+    with pytest.raises(SystemExit, match="Already trained to step 25"):
+        train.main()

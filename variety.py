@@ -99,7 +99,7 @@ def write(args, puzzles):
     # Every temperature gets the same puzzles, a few at a time, so even an unfinished run is a fair comparison.
     batches = [
         (t, rows[i : i + PUZZLES_PER_BATCH])
-        for i in range(0, len(rows), PUZZLES_PER_BATCH) for t in TEMPERATURES
+        for i in range(0, len(rows), PUZZLES_PER_BATCH) for t in args.temperatures
     ]
     model, tokenizer = load_student(args.adapter)
     start = time.time()
@@ -120,6 +120,7 @@ def main():
     parser.add_argument("action", choices=["write", "report"])
     parser.add_argument("file", type=Path)
     parser.add_argument("--adapter")
+    parser.add_argument("--temperatures", type=float, nargs="+", default=TEMPERATURES)
     parser.add_argument("--limit", type=int, default=24, help="how many puzzles")
     args = parser.parse_args()
     puzzles = {r["id"]: r for r in map(json.loads, PUZZLES.read_text().splitlines())}

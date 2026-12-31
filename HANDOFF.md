@@ -6,7 +6,7 @@ Written 2026-12-28 so a new chat can continue. Read this first, then the last th
 
 Ojas's idea: use RLAIF on the **lesson-trained Qwen** (`~/Downloads/final`) for 4-person puzzles. It got 21 of 40 right because it stops after 8 of the 16 cases and then makes up an answer; its logic is fine. The explanation task is paused, since 50 examples made it worse.
 
-- **Latest (2026-12-30):** the 5-step Colab trial worked ($0.077, 18 minutes). The judge prompt was then fixed to score how many of the 16 cases are covered. Qwen's attempts are too alike to learn from quickly, so next is a free temperature check on Colab. The full run is not approved. See the end of `LOG.md`.
+- **Latest (2026-12-30):** the 5-step Colab trial worked ($0.077, 18 minutes). The judge prompt was then fixed to score how many of the 16 cases are covered. Qwen's attempts are too alike to learn from quickly, but the temperature test on Kaggle (`kaggle.ipynb`) showed enough useful variety to try. Ojas approved up to $1.50 for the full run: `kaggle_rlaif.ipynb`, part 1 (25 steps, $0.55 limit), then a check, then part 2 only if it looks good. See the end of `LOG.md`.
 - Done: Claude judges these answers well without the key (`results/judge_4_people/`), the judge prompt is fixed, and 400 new puzzles are in `data/train_4.jsonl`.
 - Done 2026-12-30: the "before" score is 123 of 200 (61.5% ±6.8), in `results/test_4_before.jsonl`. Right on 90 of 97 when the real answer is in the first 8 cases, 33 of 103 when it is in the last 8.
 - Built 2026-12-30: the GRPO trial (`train.py --puzzles`, notebook section 10). Next: Ojas runs it on Colab. 5 steps, about $0.09 expected, $0.20 limit. The full run (rough estimate $1.30 for 75 steps) is not approved yet; set its cost from the trial.
@@ -74,7 +74,7 @@ The 98% may be partly familiar logic: 135 three-person logic patterns in dev/tes
 
 ## User's preferences and limits
 
-- Don't use API credit if it isn't needed. About $4.40 of $5 is left. No paid runs are approved; state the purpose and maximum cost first. The key is only in `.env` (git-ignored) and Colab Secrets. Never print or commit it.
+- Don't use API credit if it isn't needed. About $4.40 of $5 is left. Only the run in `kaggle_rlaif.ipynb` is approved ($1.50 limit); for anything else, state the purpose and maximum cost first. The key is only in `.env` (git-ignored) and Colab Secrets. Never print or commit it.
 - 8,000 grades would cost very roughly $5 one at a time, or $1.50-2 in groups of 4 (unmeasured).
 - Grading from the Mac runs on the user's Claude plan with the `claude` command and costs no credit. Colab would need the API key.
 - Keep replies short, simple and concrete, with examples. Think critically instead of just agreeing, and find problems before starting.

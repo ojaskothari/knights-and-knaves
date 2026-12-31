@@ -53,7 +53,7 @@ def test_writing_covers_every_temperature_and_resumes(tmp_path, monkeypatch):
 
     monkeypatch.setattr(student, "load_student", lambda adapter: (None, None))
     monkeypatch.setattr(student, "answer", fake_answer)
-    args = argparse.Namespace(file=tmp_path / "out.jsonl", adapter=None, limit=2)
+    args = argparse.Namespace(file=tmp_path / "out.jsonl", adapter=None, limit=2, temperatures=TEMPERATURES)
     write(args, {"a": {**PUZZLE, "id": "a"}, "b": {**PUZZLE, "id": "b"}})
     assert calls == TEMPERATURES
     lines = args.file.read_text().splitlines()

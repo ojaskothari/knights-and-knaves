@@ -13,6 +13,9 @@ For 4-person puzzles, starting from the lesson-trained Qwen:
     python train.py --output rlaif4-trial --puzzles data/train_4.jsonl --people 4 \\
         --adapter lessons-final --steps 5 --budget 0.20
 
+Add --pause-at 25 to stop after step 25 for a check. The same command without it
+(or with a later step) continues to --steps.
+
 The answer key is dropped when the puzzles are loaded, so it can't affect training.
 """
 
@@ -120,13 +123,16 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
     from transformers import TrainerCallback
     from trl import GRPOConfig, GRPOTrainer
 
-    from student import MAX_NEW_TOKENS, TEMPERATURE, make_messages
+    from student import MAX_NEW_TOKENS, make_messages
 
     class StopEarly(TrainerCallback):
         def on_step_end(self, _args, state, control, **kwargs):
             print(f"step {state.global_step}: ${reward.spent:.3f} of ${args.budget:.2f} spent", flush=True)
             if not can_afford_step(reward.spent, args.budget):
                 print("Stopping: another step could go over the budget.")
+                control.should_save = control.should_training_stop = True
+            if state.global_step == args.pause_at:
+                print(f"Pausing after step {state.global_step}, as asked.")
                 control.should_save = control.should_training_stop = True
             if found_shortcut(reward.patterns):
                 favorite, share = favorite_answer(reward.patterns[-SHORTCUT_WINDOW:])
@@ -144,7 +150,7 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
         per_device_train_batch_size=1,
         gradient_accumulation_steps=CALLS_PER_STEP,
         max_completion_length=MAX_NEW_TOKENS,
-        temperature=TEMPERATURE,
+        temperature=args.temperature,
         learning_rate=args.learning_rate,
         warmup_steps=10,
         # Keep score gaps at their real size. Scaling each group would turn tiny,
@@ -152,7 +158,7 @@ def make_trainer(model, tokenizer, rows, reward, args, **overrides):
         scale_rewards="none",
         fp16=gpu and not new_gpu,
         bf16=new_gpu,
-        save_steps=25,
+        save_steps=5,  # a crash can only waste the credit for 5 steps
         save_total_limit=3,
         logging_steps=1,
         report_to="none",
@@ -185,6 +191,8 @@ def main():
     parser.add_argument("--budget", type=float, required=True, help="most to spend on this run, in dollars")
     parser.add_argument("--adapter", help="continue from a trained adapter")
     parser.add_argument("--learning-rate", type=float, default=3e-5)
+    parser.add_argument("--temperature", type=float, default=0.7, help="higher makes attempts differ more")
+    parser.add_argument("--pause-at", type=int, help="stop after this step; run again to continue")
     args = parser.parse_args()
 
     puzzles = load_puzzles(args.people, args.puzzles)
@@ -203,13 +211,20 @@ def main():
     from student import load_student
 
     args.output.mkdir(parents=True, exist_ok=True)
+    checkpoint = get_last_checkpoint(str(args.output))
+    done = int(checkpoint.rsplit("-", 1)[1]) if checkpoint else 0
+    if done >= (args.pause_at or args.steps):
+        raise SystemExit(f"Already trained to step {done}. Nothing to do.")
     reward = JudgeReward(make_client(), args.output / "attempts.jsonl")
     if not can_afford_step(reward.spent, args.budget):
         raise SystemExit(f"${reward.spent:.3f} already spent: not enough of ${args.budget:.2f} left for a step.")
     model, tokenizer = load_student()
     model.train()
     trainer = make_trainer(model, tokenizer, puzzles, reward, args)
-    trainer.train(resume_from_checkpoint=get_last_checkpoint(str(args.output)))
+    trainer.train(resume_from_checkpoint=checkpoint)
+    if trainer.state.global_step == args.pause_at and args.pause_at < args.steps:
+        print(f"Paused at step {args.pause_at} of {args.steps}. Spent ${reward.spent:.3f}.")
+        return
     trainer.save_model(str(args.output / "final"))
     print(f"Done. Spent ${reward.spent:.3f}. Adapter saved to {args.output / 'final'}")
 

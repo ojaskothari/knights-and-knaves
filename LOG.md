@@ -924,3 +924,33 @@ Next: a free Colab check, with no Claude calls, of whether a higher temperature 
 **The temperature check is built (`variety.py`, notebook section 11).** Qwen answers 24 training puzzles, four times each at temperatures 0.7, 0.85 and 1.0: 288 answers, no Claude calls. The report shows how often attempts differ in a way that can teach something, and whether the logic holds up.
 
 The trial's answers, at 0.7, are the first reading: all four attempts identical for 40% of puzzles, something to compare for 45%, and 99.5% of the steps right. All 125 tests pass. The check itself still has to run on Colab.
+
+**Moved to Kaggle.** Colab's free GPU limit ran out before the temperature test could run. `kaggle.ipynb` has only the setup and that test. It checks the GPU, the adapter files and the tests first, and stops with a message if something is wrong. Not yet run on Kaggle.
+
+**The temperature test ran on Kaggle: temperature is not the answer.** 288 answers, no API cost (`results/rlaif4_trial/temperatures.jsonl`).
+
+| Temperature | All 4 identical | Something to compare | Right | Steps right | Cut off |
+|---|---|---|---|---|---|
+| 0.7 | 29% | 42% | 74% | 99.2% | 7% |
+| 0.85 | 38% | 33% | 77% | 99.9% | 2% |
+| 1.0 | 21% | 50% | 75% | 99.2% | 2% |
+
+With 24 puzzles these gaps could be luck (1.0 against 0.7 on "something to compare": between 8 points worse and 29 points better). But 1.0 did not break the logic, so there is no reason to avoid it.
+
+**🎬 The useful signal is there, and it points the right way.** At each temperature, answers that went past 8 cases were right 93% to 95% of the time, against 61% to 66% for those that stopped by 8. Many puzzles gave a mix of both, which is what GRPO needs: compared with other attempts at the same puzzle, longer ones should score higher (estimated with a simple model of the new grading, not real Claude grades).
+
+- When the true answer is in the first 8 cases, Qwen is almost always right already, so there is little to learn there.
+- For 2 of the 24 puzzles, all 12 attempts stopped by case 8 and all were wrong. RLAIF can't reward a behaviour that never appears.
+- Eight attempts per puzzle would give a useful gap on about 56% of puzzles instead of 43%, but with half as many puzzles per step. Four attempts is the better deal.
+- Only 3 of 288 answers checked all 16 cases, so expect "keeps going until something fits" more than full proofs.
+
+Proposed full run: temperature 1.0, 75 steps, 4 puzzles with 4 attempts each. Not approved yet.
+
+**The full RLAIF run is built and approved, up to $1.50 (`kaggle_rlaif.ipynb`).** It is split in two so we can stop early:
+
+- Part 1: steps 1 to 25, at most $0.55. Then a free check on 24 puzzles kept out of training, against the same puzzles before RLAIF.
+- Part 2: steps 26 to 75, at most $1.50 for both parts together. Then the free 200-puzzle "after" test.
+
+Prediction made before the run: about a 65% chance of some real improvement, from 61.5% to roughly 65-72%. The clearest sign would be on puzzles whose answer is in the last 8 cases (32% before).
+
+`train.py` now has `--temperature` and `--pause-at`, saves every 5 steps, and won't pay again for a part whose checkpoints are present. All 127 tests pass. Not yet run.
